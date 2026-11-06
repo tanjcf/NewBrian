@@ -36,7 +36,7 @@ import {
 import { finalizeDesktopWebSearchAnswer } from "./desktop-web-search-policy.ts";
 import { advanceAutoModelFallback } from "./model-auto-router.ts";
 import {
-  DEFAULT_CONTEXT_WINDOW_TOKENS,
+  FALLBACK_CONTEXT_WINDOW_TOKENS as DEFAULT_CONTEXT_WINDOW_TOKENS,
   isContextOverflowError,
   pruneAgentMessagesForBudget
 } from "./context-budget-policy.ts";
@@ -479,6 +479,7 @@ export interface ModelChatAgentRuntime<TRuntimeSnapshot> {
     permissionMode: "full" | "approval" | "agent";
     maxSteps: number;
     allowedToolNames: string[] | undefined;
+    sceneKey?: string;
     abortController: AbortController;
     onEvent: (event: { type: string; payload: unknown }) => void;
   }): unknown;
@@ -564,6 +565,7 @@ export class ModelChatAgentLoopService<TRuntimeSnapshot, TResult> {
     writtenArtifacts: WrittenArtifact[];
     workspacePath: string;
     threadId: string;
+    sceneKey?: string;
     latestUserRequest: string;
     goalSnapshot: unknown;
     governmentSpecificationSnapshot?: {
@@ -585,6 +587,11 @@ export class ModelChatAgentLoopService<TRuntimeSnapshot, TResult> {
     recordTokens: (tokens: number) => void;
     setModelCallback: (callback: AgentModelCallback) => void;
     getGoalSnapshot: () => unknown;
+    /**
+     * Overflow recovery: force transcript compaction then return rebuilt model messages.
+     * When omitted, recovery falls back to tighter in-loop tool pruning only.
+     */
+    recoverFromContextOverflow?: () => Promise<{ messages: AgentMessage[] } | null>;
     remoteExecutionContext?: {
       workItemId: string;
       knowledgeSnapshotId?: string;
@@ -823,10 +830,22 @@ export class ModelChatAgentLoopService<TRuntimeSnapshot, TResult> {
         });
       return run().catch(async (error) => {
         if (!isContextOverflowError(error) || input.abortController.signal.aborted) throw error;
-        input.emitReasoningSummary("模型回报上下文溢出，正在二次裁剪工具结果后重试。\n");
-        const tighter = pruneAgentMessagesForBudget(pruned.messages, modelContextWindow, {
+        let recoveryMessages = pruned.messages;
+        if (input.recoverFromContextOverflow) {
+          input.emitReasoningSummary("模型回报上下文溢出，正在强制压缩会话后重试。\n");
+          try {
+            const recovered = await input.recoverFromContextOverflow();
+            if (recovered?.messages?.length) recoveryMessages = recovered.messages;
+          } catch {
+            // Fall through to tighter prune even if force-compact fails.
+          }
+        } else {
+          input.emitReasoningSummary("模型回报上下文溢出，正在二次裁剪工具结果后重试。\n");
+        }
+        const tighter = pruneAgentMessagesForBudget(recoveryMessages, modelContextWindow, {
           keepRecentTokens: 12_000,
-          maxToolChars: 1_500
+          maxToolChars: 1_500,
+          forceMode: "hard"
         });
         return this.dependencies.executeStep({
           modelInput: input.modelInput,
@@ -1060,6 +1079,7 @@ export class ModelChatAgentLoopService<TRuntimeSnapshot, TResult> {
         governmentRevisionPreview,
         remoteAllowedToolNames
       }),
+      sceneKey: input.sceneKey,
       abortController: input.abortController,
       onEvent: (event) => {
         this.dependencies.projectEvent({

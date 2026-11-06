@@ -16,7 +16,9 @@ interface HostTerminalService {
   prompt?: string;
   process?: { stdin: { write(input: string, encoding: string): unknown } } | null;
   snapshot(): unknown;
-  ensure(env: Record<string, string>): { stdin: { write(input: string, encoding: string): unknown } };
+  ensure(env: Record<string, string>): { stdin: { write(input: string, encoding: string): unknown } } | null;
+  write?(input: string): void;
+  resize?(cols: number, rows: number): void;
   restart(env: Record<string, string>): unknown | Promise<unknown>;
   stop(): unknown;
 }
@@ -122,6 +124,14 @@ function booleanField(payload: Record<string, AgentHostData>, field: string) {
   return value;
 }
 
+function numberField(payload: Record<string, AgentHostData>, field: string) {
+  const value = payload[field];
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new AgentHostRequestError("invalid_request_payload", `${field} must be a number.`);
+  }
+  return value;
+}
+
 function callbackErrorField(payload: Record<string, AgentHostData>) {
   const value = payload.error;
   if (value === undefined || value === null) return undefined;
@@ -207,8 +217,16 @@ export class AgentHostRuntime {
         return this.terminal.snapshot();
       case "terminal.write": {
         const input = stringField(payload, "input", true);
+        if (this.terminal.write) {
+          this.terminal.write(input);
+          return this.terminal.snapshot();
+        }
         if (!this.terminal.process) throw new AgentHostRequestError("terminal_not_running", "Terminal session is not running.");
         this.terminal.process.stdin.write(input, "utf8");
+        return this.terminal.snapshot();
+      }
+      case "terminal.resize": {
+        this.terminal.resize?.(numberField(payload, "cols"), numberField(payload, "rows"));
         return this.terminal.snapshot();
       }
       case "terminal.restart":

@@ -111,9 +111,10 @@ test("local file references expose the Codex-style context menu actions", () => 
   const markdown = readFileSync(new URL("./MarkdownMessage.tsx", import.meta.url), "utf8");
   const menu = readFileSync(new URL("./LocalFileContextMenu.tsx", import.meta.url), "utf8");
   assert.match(markdown, /data-local-file-path/);
-  for (const label of ["在 Visual Studio 中打开", "打开方式", "复制路径", "复制文件内容", "在资源管理器中打开"]) {
+  for (const label of ["用系统默认打开", "在 Visual Studio 中打开", "打开方式", "复制路径", "复制文件内容", "在资源管理器中打开"]) {
     assert.match(menu, new RegExp(label));
   }
+  assert.match(menu, /performFileAction\("open-with"\)/);
   assert.match(menu, /getSystemTools\(\)/);
   assert.match(menu, /const availableTools = systemTools\.filter\(\(tool\) => tool\.available\)/);
   assert.match(menu, /availableTools\.map/);

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AnnotationMarkingTool, BrainAnnotationDto } from "@codex-forge/protocol";
 import type { DocumentRect, DocumentViewport } from "@codex-forge/protocol/document-anchor";
 import { DocumentMarkingLayer } from "./DocumentMarkingLayer";
+import { hitHtmlSlideElement, type HtmlSlideElementHit } from "./document-annotation-policy";
 
 type HtmlPreviewMode = "preview" | "source";
 
@@ -11,7 +12,7 @@ export type HtmlMarkingProps = {
   color: string;
   savedAnnotations?: BrainAnnotationDto[];
   pendingMark?: { rect: DocumentRect; tool: AnnotationMarkingTool; color: string } | null;
-  onComplete: (input: { rect: DocumentRect; viewport: DocumentViewport; host: HTMLElement }) => void;
+  onComplete: (input: { rect: DocumentRect; viewport: DocumentViewport; host: HTMLElement; htmlElement?: HtmlSlideElementHit | null }) => void;
 };
 
 export function WorkspaceHtmlViewer(props: {
@@ -22,6 +23,7 @@ export function WorkspaceHtmlViewer(props: {
   marking?: HtmlMarkingProps;
 }) {
   const [mode, setMode] = useState<HtmlPreviewMode>("preview");
+  const iframeRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
     setMode("preview");
@@ -52,6 +54,7 @@ export function WorkspaceHtmlViewer(props: {
       <div className="workspace-artifact-html-stage">
         {mode === "preview" ? (
           <iframe
+            ref={iframeRef}
             key={`${props.previewUrl}:${props.refreshToken}`}
             className="workspace-artifact-html-frame"
             title={props.name}
@@ -69,7 +72,10 @@ export function WorkspaceHtmlViewer(props: {
             color={props.marking.color}
             savedAnnotations={props.marking.savedAnnotations}
             pendingMark={props.marking.pendingMark}
-            onComplete={props.marking.onComplete}
+            onComplete={(input) => {
+              const htmlElement = hitHtmlSlideElement(iframeRef.current, input.host, input.rect);
+              props.marking?.onComplete({ ...input, htmlElement });
+            }}
           />
         ) : null}
       </div>

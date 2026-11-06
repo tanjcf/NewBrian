@@ -14,8 +14,12 @@ import {
   shouldCompactThreadMessages
 } from "./thread-context-policy.js";
 import {
-  DEFAULT_CONTEXT_WINDOW_TOKENS,
-  pruneThreadToolEvents
+  MAX_ACTIVE_REQUEST_BYTES,
+  estimateMessagesAndEventsTokens,
+  estimateRequestPressureBytes,
+  pruneThreadToolEvents,
+  projectSummarizerInput,
+  resolveLiveContextWindow
 } from "./context-budget-policy.ts";
 import { createThreadEvent, toRolloutThreadEvent } from "./thread-event-policy.js";
 import { reconcileThreadMessages } from "./thread-message-reconciliation.js";
@@ -52,6 +56,57 @@ export class ModelChatContextService {
     this.dependencies = dependencies;
   }
 
+  /**
+   * Persist the incoming user bubble before skills / compaction / gateway work.
+   * Restart or compact 429 must still leave the user turn on disk.
+   */
+  async persistIncomingUserTurn(input: {
+    workspace: WorkspaceCatalogItem;
+    thread: WorkspaceThreadRecord;
+    state: ThreadStateFile;
+    messages: ModelChatMessageInput[];
+    persistedAt: string;
+    turnId: string;
+    setRuntimeState: (state: ThreadStateFile) => void;
+  }) {
+    const context = { makeId: this.dependencies.makeId, nowIso: this.dependencies.nowIso };
+    input.state.messages = reconcileThreadMessages(
+      input.state.messages ?? [],
+      input.messages,
+      () => this.dependencies.makeId("msg"),
+      input.persistedAt
+    ) as ChatMessage[];
+    const latestMessage = input.messages.at(-1);
+    const alreadyPersisted = (input.state.events ?? []).some((event) =>
+      event.type === "message"
+      && event.turnId === input.turnId
+      && String((event.payload as { role?: unknown })?.role ?? "") === "user"
+    );
+    const pendingEvents = alreadyPersisted || !latestMessage
+      ? []
+      : [createThreadEvent("message", {
+        role: "user",
+        messageId: latestMessage.id ?? "",
+        content: latestMessage.content ?? ""
+      }, input.turnId, context)];
+    if (pendingEvents.length) {
+      input.state.events = [...(input.state.events ?? []), ...pendingEvents].slice(-MAX_REPLAYABLE_THREAD_EVENTS);
+      input.state.timeline = [
+        createTimelineEvent("message", "用户问题", latestMessage?.content.slice(0, 120) ?? "", context),
+        ...(input.state.timeline ?? [])
+      ].slice(0, 80);
+    }
+    await this.dependencies.writeThreadState(input.workspace, input.thread, input.state);
+    if (pendingEvents.length) {
+      await appendRolloutRecords(
+        this.dependencies.getEventLogPath(input.workspace.id, input.thread.id),
+        pendingEvents.map((event) => toRolloutThreadEvent(input.thread.id, event))
+      );
+    }
+    input.setRuntimeState(input.state);
+    return input.state;
+  }
+
   async prepare(input: {
     workspace: WorkspaceCatalogItem;
     thread: WorkspaceThreadRecord;
@@ -69,34 +124,57 @@ export class ModelChatContextService {
     forceCompact?: boolean;
   }) {
     const context = { makeId: this.dependencies.makeId, nowIso: this.dependencies.nowIso };
-    input.state.messages = reconcileThreadMessages(
-      input.state.messages ?? [],
-      input.messages,
-      () => this.dependencies.makeId("msg"),
-      input.persistedAt
-    ) as ChatMessage[];
+    // Disk-first: user turn must survive compaction failure or process restart.
+    await this.persistIncomingUserTurn({
+      workspace: input.workspace,
+      thread: input.thread,
+      state: input.state,
+      messages: input.messages,
+      persistedAt: input.persistedAt,
+      turnId: input.turnId,
+      setRuntimeState: input.setRuntimeState
+    });
     let compactionSummary: string | undefined;
-    const modelContextWindow = (() => {
-      const parsed = Math.floor(Number(input.state.context?.modelContextWindow)
-        || Number((input.modelInput as { maxContext?: number }).maxContext)
-        || 0);
-      return Number.isFinite(parsed) && parsed >= 8_000 ? parsed : DEFAULT_CONTEXT_WINDOW_TOKENS;
-    })();
-    const prunedEvents = pruneThreadToolEvents(input.state.events ?? []);
+    const modelContextWindow = resolveLiveContextWindow({
+      modelMaxContext: Number((input.modelInput as { maxContext?: number }).maxContext),
+      persistedWindow: Number(input.state.context?.modelContextWindow)
+    });
+
+    // 1) Pressure-aware tool prune before compaction decision (OpenClaw soft/hard).
+    const preTokens = estimateMessagesAndEventsTokens(
+      activeThreadMessages(input.state.messages, input.state.context),
+      input.state.events
+    );
+    const prunedEvents = pruneThreadToolEvents(input.state.events ?? [], {
+      estimatedTokens: preTokens,
+      modelContextWindow
+    });
     if (prunedEvents.pruned > 0) {
       input.state.events = prunedEvents.events;
     }
+
+    const activeForBudget = activeThreadMessages(input.state.messages, input.state.context);
+    const estimatedBytes = estimateRequestPressureBytes({
+      messages: activeForBudget,
+      events: input.state.events,
+      systemPrompt: String((input.modelInput as { systemPrompt?: string }).systemPrompt ?? "")
+    });
     const needsCompact = input.forceCompact
       || shouldCompactThreadMessages(
         input.state.messages,
         input.state.context,
         modelContextWindow,
-        input.state.events
-      );
+        input.state.events,
+        { force: input.forceCompact }
+      )
+      || estimatedBytes >= MAX_ACTIVE_REQUEST_BYTES;
+
     if (needsCompact) {
-      const compactionInput = activeThreadMessages(input.state.messages, input.state.context)
-        .filter((message) => message.role !== "tool" && !message.excludeFromModelContext)
-        .map((message) => ({ role: message.role, content: message.content }));
+      const compactionInput = projectSummarizerInput(
+        activeThreadMessages(input.state.messages, input.state.context)
+          .filter((message) => message.role !== "tool" && !message.excludeFromModelContext)
+          .map((message) => ({ role: message.role, content: message.content }))
+      );
       const response = await this.dependencies.callModel({
         ...input.modelInput,
         signal: input.abortSignal,
@@ -116,11 +194,15 @@ export class ModelChatContextService {
       {
         ...context,
         summary: compactionSummary,
-        force: Boolean(input.forceCompact)
+        force: Boolean(input.forceCompact || needsCompact)
       },
       input.state.events
     );
-    input.state.context = compacted.context;
+    // Always persist the live model window so stale 200k values cannot stick.
+    input.state.context = {
+      ...compacted.context,
+      modelContextWindow
+    };
     const requestMessages = compacted.messages
       .filter((message): message is ChatMessage & { role: "user" | "assistant" | "system" } =>
         message.role !== "tool" && !message.excludeFromModelContext
@@ -138,16 +220,12 @@ export class ModelChatContextService {
         providerReasoningContent: message.providerReasoningContent,
         attachments: message.attachments
       }));
-    const latestMessage = input.messages.at(-1);
-    const pendingEvents = [createThreadEvent("message", {
-      role: "user",
-      messageId: latestMessage?.id ?? "",
-      content: latestMessage?.content ?? ""
-    }, input.turnId, context)];
+    // User message event was already written by persistIncomingUserTurn.
+    const pendingEvents = [];
     if (compacted.compacted) {
       pendingEvents.push(createThreadEvent("context_compacted", {
         trigger: "auto",
-        reason: "context_limit",
+        reason: input.forceCompact ? "overflow_recovery" : "context_limit",
         implementation: "responses",
         phase: "pre_turn",
         strategy: "memento",
@@ -178,9 +256,10 @@ export class ModelChatContextService {
         count: input.recalledMemories.length
       }, input.turnId, context));
     }
-    input.state.events = [...(input.state.events ?? []), ...pendingEvents].slice(-MAX_REPLAYABLE_THREAD_EVENTS);
+    if (pendingEvents.length) {
+      input.state.events = [...(input.state.events ?? []), ...pendingEvents].slice(-MAX_REPLAYABLE_THREAD_EVENTS);
+    }
     input.state.timeline = [
-      createTimelineEvent("message", "用户问题", latestMessage?.content.slice(0, 120) ?? "", context),
       ...(compacted.compacted
         ? [createTimelineEvent(
             "thread",
@@ -192,10 +271,12 @@ export class ModelChatContextService {
       ...(input.state.timeline ?? [])
     ].slice(0, 80);
     await this.dependencies.writeThreadState(input.workspace, input.thread, input.state);
-    await appendRolloutRecords(
-      this.dependencies.getEventLogPath(input.workspace.id, input.thread.id),
-      pendingEvents.map((event) => toRolloutThreadEvent(input.thread.id, event))
-    );
+    if (pendingEvents.length) {
+      await appendRolloutRecords(
+        this.dependencies.getEventLogPath(input.workspace.id, input.thread.id),
+        pendingEvents.map((event) => toRolloutThreadEvent(input.thread.id, event))
+      );
+    }
     input.setRuntimeState(input.state);
     return { state: input.state, requestMessages, compacted: compacted.compacted };
   }

@@ -14,6 +14,7 @@ import {
   extractMediaUrlsFromResult,
   formatGenerationJobProgress,
   mapMediaGenerationAuthUserMessage,
+  mapMediaGenerationGatewayTimeoutUserMessage,
   mapMediaGenerationMissingModelUserMessage,
   MEDIA_GENERATION_AUTH_USER_MESSAGE,
   runAutoMediaTool,
@@ -537,6 +538,10 @@ async function executeAutoMediaTool(
   } catch (error) {
     const authMapped = mapMediaGenerationAuthUserMessage(error);
     if (authMapped) return { ok: false, output: authMapped };
+    // 524/504 must beat "missing model" heuristics so agents do not ask Admin to
+    // enable video models when Cloudflare simply timed out a long generation.
+    const timeoutMapped = mapMediaGenerationGatewayTimeoutUserMessage(error);
+    if (timeoutMapped) return { ok: false, output: timeoutMapped };
     const missingModelMapped = mapMediaGenerationMissingModelUserMessage(error);
     if (missingModelMapped) return { ok: false, output: missingModelMapped };
     const message = error instanceof Error ? error.message : String(error);

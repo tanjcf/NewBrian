@@ -21,6 +21,9 @@ interface SkillEntry {
 interface DetachedProcessOptions {
   cwd?: string;
   windowsHide?: boolean;
+  shell?: boolean;
+  env?: NodeJS.ProcessEnv;
+  windowsVerbatimArguments?: boolean;
 }
 
 export async function spawnDetachedAndConfirm(
@@ -32,9 +35,12 @@ export async function spawnDetachedAndConfirm(
     let settled = false;
     const child = spawn(command, args, {
       cwd: options.cwd,
+      env: options.env,
       detached: true,
       stdio: "ignore",
-      windowsHide: options.windowsHide ?? true
+      windowsHide: options.windowsHide ?? true,
+      shell: options.shell === true,
+      windowsVerbatimArguments: options.windowsVerbatimArguments === true
     });
     const finish = (error?: Error) => {
       if (settled) return;
@@ -152,6 +158,8 @@ export class DesktopNativeCapabilityService {
           args = ["/K", `cd /d "${targetPath.replace(/"/g, '""')}"`];
         }
       } else if (tool.id === "terminal") {
+        args = [];
+      } else if (tool.kind === "office" || tool.id === "notepad" || tool.id === "notepadpp" || tool.id === "chrome" || tool.id === "edge" || tool.id === "acrobat") {
         args = [];
       }
       await this.dependencies.spawnDetached(command, args, { cwd: targetPath, windowsHide });

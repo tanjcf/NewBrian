@@ -119,8 +119,18 @@ function markdownComponents(workspaceId?: string, onOpenLocalFile?: OpenLocalFil
   };
 }
 
-const MarkdownDocument = memo(function MarkdownDocument({ content, components }: { content: string; components: Components }) {
-  return <ReactMarkdown components={components} remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} urlTransform={safeMarkdownUrl}>
+const MarkdownDocument = memo(function MarkdownDocument({
+  content,
+  components,
+  remarkPlugins = [remarkGfm, remarkMath],
+  rehypePlugins = [rehypeKatex]
+}: {
+  content: string;
+  components: Components;
+  remarkPlugins?: any[];
+  rehypePlugins?: any[];
+}) {
+  return <ReactMarkdown components={components} remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} urlTransform={safeMarkdownUrl}>
     {content}
   </ReactMarkdown>;
 });
@@ -225,6 +235,9 @@ function MarkdownMessageView({ content, workspaceId, onOpenLocalFile, isStreamin
   // Always render a flat document. Collapsible <details>/<summary> sections make
   // drag-selecting characters unreliable on Chromium (selection clears or jumps).
   const useFlatDocument = true;
+  // Streaming: skip remark-math/KaTeX so incomplete `$` does not stack absolute glyphs.
+  const remarkPlugins = useMemo(() => (isStreaming ? [remarkGfm] : [remarkGfm, remarkMath]), [isStreaming]);
+  const rehypePlugins = useMemo(() => (isStreaming ? [] : [rehypeKatex]), [isStreaming]);
 
   return <div className={`markdown-message${isStreaming ? " markdown-message-streaming" : ""}`} onContextMenu={(event) => {
     const link = (event.target as HTMLElement).closest<HTMLElement>("[data-local-file-path]");
@@ -241,7 +254,7 @@ function MarkdownMessageView({ content, workspaceId, onOpenLocalFile, isStreamin
     {!isStreaming ? <div className="markdown-view-toolbar"><button type="button" aria-pressed={showSource} onClick={() => setShowSource((value) => !value)}>{showSource ? "渲染视图" : "查看源码"}</button></div> : null}
     {showSource ? <pre className="markdown-source-view"><code>{content}</code></pre> : <MarkdownErrorBoundary content={renderableContent}>
         {useFlatDocument
-          ? <MarkdownDocument content={renderableContent} components={components} />
+          ? <MarkdownDocument content={renderableContent} components={components} remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} />
           : <CollapsibleMarkdownDocument content={renderableContent} components={components} />}
       </MarkdownErrorBoundary>}
     {fileMenu && workspaceId ? <LocalFileContextMenu menu={fileMenu} workspaceId={workspaceId}

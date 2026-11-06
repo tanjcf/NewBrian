@@ -32,6 +32,23 @@ test("resolveSafeWorkspacePath rejects escape and allows in-workspace absolute",
   });
 });
 
+test("resolveSafeWorkspacePath and read allow outside paths when opted in", async () => {
+  await withTempWorkspace(async (root) => {
+    const outsideRoot = mkdtempSync(join(tmpdir(), "newbrain-outside-read-"));
+    try {
+      const outsideFile = join(outsideRoot, "pet-readme.md");
+      writeFileSync(outsideFile, "# pet docs\n", "utf8");
+      const resolved = await resolveSafeWorkspacePath(root, outsideFile, { allowOutsideWorkspace: true });
+      assert.equal(resolved.outsideWorkspace, true);
+      const read = await readWorkspaceFile(root, { path: outsideFile });
+      assert.equal(read.ok, true);
+      assert.match(read.content, /pet docs/);
+    } finally {
+      rmSync(outsideRoot, { recursive: true, force: true });
+    }
+  });
+});
+
 test("workspace.read supports offset/limit and truncation metadata", async () => {
   await withTempWorkspace(async (root) => {
     const lines = Array.from({ length: 40 }, (_, i) => `line-${i + 1}`);

@@ -27,6 +27,7 @@ import {
 import type { BrainFlowDefinition } from "@codex-forge/protocol";
 import type { DocumentAnchor } from "@codex-forge/protocol/document-anchor";
 import type { BrainWorkspaceStorage } from "./brain-workspace-storage.js";
+import type { QuantStrategyRules } from "./quant-strategy-rules.js";
 import { BrainDocumentRevisionService } from "./brain-document-revision-service.js";
 import { createDocumentRevisionProposal, syncDocumentRevisionTask } from "./document-revision-task.js";
 import { inspectGameProject } from "./game-project-inspector.js";
@@ -54,6 +55,15 @@ import { validateDocumentOperation } from "@codex-forge/protocol/document-operat
 import type { DataAnalysisService } from "./data-analysis-service.ts";
 import { FlowExecutionService } from "./flow-execution-service.ts";
 import { contentHashHex, peelMediaAv, probeMediaAv } from "./video-media-peel.js";
+import {
+  confirmCanvasExport,
+  confirmCanvasStyle,
+  extractCanvasStyleFromUpload,
+  readDocumentCanvasSession,
+  writeDocumentCanvasSession
+} from "./document-canvas-service.ts";
+import { normalizeDocumentCanvasSession } from "../shared/document-canvas-session.ts";
+import { listPptSkillHubTemplates } from "./ppt-skillhub-template-catalog.ts";
 
 interface BrainWorkspaceIpcDependencies {
   storage: BrainWorkspaceStorage;
@@ -1016,6 +1026,52 @@ export function registerBrainWorkspaceIpcHandlers(dependencies: BrainWorkspaceIp
     const input = parseProjectGet(value);
     return dependencies.storage.listFiles(await ownerId(), input.projectId).map(withoutOwner);
   });
+  const resolveProjectRoot = async (projectId: string) => {
+    const project = dependencies.storage.getProject(await ownerId(), projectId);
+    if (!project.localWorkspaceId) throw new Error("BRAIN_LOCAL_WORKSPACE_REQUIRED");
+    return dependencies.resolveWorkspaceRoot(project.localWorkspaceId);
+  };
+  ipcMain.handle(brainWorkspaceIpcChannels.documentCanvasGet, async (_event, value: unknown) => {
+    const input = parseProjectGet(value);
+    return readDocumentCanvasSession(await resolveProjectRoot(input.projectId));
+  });
+  ipcMain.handle(brainWorkspaceIpcChannels.documentCanvasSave, async (_event, value: unknown) => {
+    const input = requireRecord(value, "Document canvas save");
+    const projectId = requireString(input.projectId, "projectId");
+    const projectRoot = await resolveProjectRoot(projectId);
+    return writeDocumentCanvasSession(projectRoot, normalizeDocumentCanvasSession(input.session));
+  });
+  ipcMain.handle(brainWorkspaceIpcChannels.documentCanvasExtractStyle, async (_event, value: unknown) => {
+    const input = requireRecord(value, "Document canvas extract style");
+    requireString(input.projectId, "projectId");
+    return extractCanvasStyleFromUpload(requireString(input.bytesBase64, "bytesBase64"), String(input.fileName || "sample.docx"));
+  });
+  ipcMain.handle(brainWorkspaceIpcChannels.documentCanvasConfirmStyle, async (_event, value: unknown) => {
+    const input = requireRecord(value, "Document canvas confirm style");
+    const projectRoot = await resolveProjectRoot(requireString(input.projectId, "projectId"));
+    return confirmCanvasStyle(projectRoot, input.styleCard as never, input.pinToProject !== false);
+  });
+  ipcMain.handle(brainWorkspaceIpcChannels.documentCanvasConfirmExport, async (_event, value: unknown) => {
+    const input = requireRecord(value, "Document canvas confirm export");
+    const projectId = requireString(input.projectId, "projectId");
+    const format = requireString(input.format, "format");
+    if (format !== "pptx" && format !== "docx" && format !== "pdf") throw new TypeError("format must be pptx, docx, or pdf");
+    const owner = await ownerId();
+    const projectRoot = await resolveProjectRoot(projectId);
+    return confirmCanvasExport({
+      projectId,
+      projectRoot,
+      format,
+      sidecarPath: typeof input.sidecarPath === "string" ? input.sidecarPath : undefined,
+      persist: {
+        ownerId: async () => owner,
+        projectId,
+        projectRoot,
+        storage: dependencies.storage
+      }
+    });
+  });
+  ipcMain.handle(brainWorkspaceIpcChannels.documentCanvasListTemplates, async () => listPptSkillHubTemplates());
   ipcMain.handle(brainWorkspaceIpcChannels.fileRegister, async (_event, value: unknown) =>
     withoutOwner(dependencies.storage.registerFile({ ownerId: await ownerId(), ...parseFileRegister(value) })));
   if (dependencies.ingestDocument) {
@@ -1767,7 +1823,9 @@ export function registerBrainWorkspaceIpcHandlers(dependencies: BrainWorkspaceIp
       const symbol = requireString(input.symbol, "symbol");
       const requestedStrategy = typeof input.strategyId === "string" ? input.strategyId.trim() : "";
       const strategyId = requestedStrategy || (skillId === "trend-following" || skillId === "mean-reversion" ? skillId : "");
-      if (strategyId && strategyId !== "trend-following" && strategyId !== "mean-reversion") {
+      const rules = input.rules as QuantStrategyRules | undefined;
+      const builtin = strategyId === "trend-following" || strategyId === "mean-reversion";
+      if (strategyId && !builtin && !rules) {
         throw new TypeError("strategyId is invalid");
       }
       if (strategyId) {
@@ -1778,7 +1836,8 @@ export function registerBrainWorkspaceIpcHandlers(dependencies: BrainWorkspaceIp
             skillId,
             title,
             symbol,
-            strategyId
+            strategyId,
+            ...(rules ? { rules } : {})
           });
         }
       }
@@ -1788,7 +1847,8 @@ export function registerBrainWorkspaceIpcHandlers(dependencies: BrainWorkspaceIp
         quantity,
         query: query as any,
         reset: input.reset !== false,
-        ...(strategyId ? { strategyId } : {})
+        ...(strategyId ? { strategyId } : {}),
+        ...(rules ? { rules } : {})
       });
     });
     ipcMain.handle(brainWorkspaceIpcChannels.quantSkillActivity, async (_event, value: unknown) => {
@@ -1811,7 +1871,9 @@ export function registerBrainWorkspaceIpcHandlers(dependencies: BrainWorkspaceIp
       if (!Number.isInteger(quantity) || quantity <= 0) throw new TypeError("quantity must be a positive integer");
       return dependencies.storage.createQuantStrategySchedule({
         ownerId: await ownerId(), projectId: requireString(input.projectId, "projectId"),
-        skillId: requireString(input.skillId, "skillId"), exchange, runAt: requireString(input.runAt, "runAt"),
+        skillId: requireString(input.skillId, "skillId"), strategyId: typeof input.strategyId === "string" ? input.strategyId : undefined,
+        rules: input.rules as import("./quant-strategy-rules.ts").QuantStrategyRules | undefined,
+        exchange, runAt: requireString(input.runAt, "runAt"),
         symbol: requireString(input.symbol, "symbol"), quantity
       });
     });

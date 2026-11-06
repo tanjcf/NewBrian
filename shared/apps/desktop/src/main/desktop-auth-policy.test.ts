@@ -12,6 +12,29 @@ test("normalizes user identity and masks audit email", () => {
   assert.equal(policy.maskEmail("a@example.com"), "***");
 });
 
+test("maps server nickname avatar and plan badges from /me profile", () => {
+  const user = policy.buildDesktopAuthUserFromApi({
+    email: "user@example.com",
+    display_name: "NewBrain",
+    nickname: "芯芯",
+    avatar: "data:image/png;base64,abc",
+    plan: "Pro",
+    badges: [{ kind: "plan", id: "pro", label: "Pro", title: "当前套餐" }]
+  });
+  assert.equal(user.display_name, "NewBrain");
+  assert.equal(user.nickname, "芯芯");
+  assert.equal(user.avatar, "data:image/png;base64,abc");
+  assert.equal(user.badges[0].label, "Pro");
+});
+
+test("keeps an uploaded avatar when a later profile only has a gender preset", () => {
+  const photo = `data:image/jpeg;base64,${"a".repeat(420)}`;
+  assert.equal(policy.keepStoredIdentityAvatar("preset:male", photo), photo);
+  assert.equal(policy.keepStoredIdentityAvatar("", photo), photo);
+  assert.equal(policy.keepStoredIdentityAvatar("https://cdn.example/avatar.jpg", photo), "https://cdn.example/avatar.jpg");
+  assert.equal(policy.keepStoredIdentityAvatar("preset:female", "preset:male"), "preset:female");
+});
+
 test("maps account capability flags from the API contract", () => {
   assert.deepEqual(policy.buildDesktopAuthAccountFromApi({
     id: "account-1",

@@ -17,6 +17,22 @@ export function canRetryRendererLoad(urls: string[], attempts: number, maxAttemp
   return urls.length > 0 && attempts < maxAttempts;
 }
 
+export function createFramelessDesktopWindowChrome() {
+  // Custom HTML min/max/close in AppShell must receive the click. Windows
+  // titleBarOverlay overlays native caption buttons on that same corner and
+  // swallows pointer events, so the visible buttons appear dead.
+  return { frame: false as const };
+}
+
+export function resolveLiveDesktopWindow<T extends { isDestroyed(): boolean }>(
+  candidates: Array<T | null | undefined>
+): T | null {
+  for (const candidate of candidates) {
+    if (candidate && !candidate.isDestroyed()) return candidate;
+  }
+  return null;
+}
+
 export function controlDesktopWindow(window: ControllableWindow | null | undefined, action: WindowControlAction) {
   if (!window) return { ok: false };
   if (action === "minimize") window.minimize();
@@ -26,9 +42,10 @@ export function controlDesktopWindow(window: ControllableWindow | null | undefin
 }
 
 export function shouldHideWindowOnClose(explicitQuit: boolean) {
-  // Closing the main window is an explicit user exit. Keeping Electron alive
-  // after the window disappears leaves four background processes behind.
-  return false;
+  // Tray owns app lifetime on Windows. Closing the main window must hide it so
+  // tray / second-instance restore can show the same BrowserWindow. Only an
+  // explicit quit (tray Quit / before-quit) should destroy the window.
+  return !explicitQuit;
 }
 
 export function computeDesktopWindowBounds(workAreaSize: { width: number; height: number }) {

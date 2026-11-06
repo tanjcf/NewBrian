@@ -32,6 +32,65 @@ export function shouldRetryModelGatewayResponse(status: number, payload: unknown
  * Non-stream is reserved for connectivity probes, certification runners, and
  * short sidecar health checks (e.g. local vision describe) — not this helper.
  */
+/** DeepSeek always-on thinking models reject off / medium / xhigh; wire must be low | high | max. */
+export type AlwaysThinkingEffort = "low" | "high" | "max";
+
+/** Sub2API / Codex / ChatGPT Responses + Chat Completions effort set. */
+export type OpenAiCodexEffort = "low" | "medium" | "high" | "xhigh";
+
+export function normalizeAlwaysThinkingEffort(effort: string | undefined): AlwaysThinkingEffort {
+  const value = String(effort || "").trim().toLowerCase();
+  if (value === "low" || value === "minimal") return "low";
+  if (value === "high") return "high";
+  if (value === "max" || value === "xhigh" || value === "extra_high" || value === "extra-high") return "max";
+  if (value === "none" || value === "off" || value === "disabled") return "low";
+  // medium / empty / unknown cannot mean "off"; Composer 中 maps to high.
+  return "high";
+}
+
+export function normalizeOpenAiCodexEffort(effort: string | undefined): OpenAiCodexEffort {
+  const value = String(effort || "").trim().toLowerCase();
+  if (value === "low" || value === "minimal") return "low";
+  if (value === "high") return "high";
+  if (value === "xhigh" || value === "max" || value === "extra_high" || value === "extra-high") return "xhigh";
+  if (value === "none" || value === "off" || value === "disabled") return "low";
+  return "medium";
+}
+
+export function isAlwaysThinkingIdentity(input: {
+  model?: string;
+  provider?: string;
+  routedModel?: string;
+}) {
+  const blob = `${input.provider ?? ""} ${input.model ?? ""} ${input.routedModel ?? ""}`.toLowerCase();
+  return /deepseek/.test(blob);
+}
+
+/**
+ * OpenAI ChatGPT / Codex / Sub2API openai-compatible models.
+ * These accept reasoning.effort = low|medium|high|xhigh and reject DeepSeek
+ * `thinking: { type }` plus DeepSeek-only `max`.
+ */
+export function isOpenAiCodexIdentity(input: {
+  model?: string;
+  provider?: string;
+  routedModel?: string;
+}) {
+  if (isAlwaysThinkingIdentity(input)) return false;
+  const blob = `${input.provider ?? ""} ${input.model ?? ""} ${input.routedModel ?? ""}`.toLowerCase();
+  if (/qwen|doubao|hunyuan|ernie|kimi|moonshot|minimax|ark/.test(blob)) return false;
+  return /openai|chatgpt|sub2api|\bcodex\b|\bgpt-|\bo[1-9](?:-|$|\b)/.test(blob);
+}
+
+/** Gateway models that can enter a server-side thinking mode. */
+const THINKING_MODEL_IDENTITY = /deepseek|qwen|doubao|ark|kimi|moonshot|minimax|thinking|reasoner/i;
+/**
+ * Specialty / non-chat identities must not inherit thinking from a vendor prefix
+ * (e.g. doubao-seed-character matches /doubao/ but rejects high + thinking.disabled).
+ */
+const NON_THINKING_SPECIALTY_IDENTITY =
+  /seed-character|(?:^|[^a-z0-9\u4e00-\u9fff])character(?:[^a-z0-9\u4e00-\u9fff]|$)|minimax[-_\s]?video|minimax\s*视频|minimax[-_\s]?music|minimax\s*音乐|标注搜索|高级搜索|引擎搜索|夸克搜索|网页阅读|brain[-_]?ocr|deepseek-ocr|图片转|PDF\s*转/i;
+
 export function buildModelRequestPayload(input: {
   wireApi: ModelConfig["wireApi"];
   model: string;
@@ -39,32 +98,74 @@ export function buildModelRequestPayload(input: {
   disableResponseStorage: boolean;
   reasoningEffort: "low" | "medium" | "high" | "xhigh";
   enableThinking?: boolean;
+  /**
+   * Model cannot disable thinking (DeepSeek V4 / Auto routed there).
+   * Force low|high|max and never emit thinking.disabled.
+   */
+  alwaysThinking?: boolean;
+  /** Sub2API / Codex / ChatGPT openai-compatible wire. Keeps medium and xhigh. */
+  openAiCodex?: boolean;
   /** When false, omit OpenAI `store` so Tencent MaaS / Hunyuan do not reject the body. */
   includeStore?: boolean;
   /** When false, omit chat `thinking` so flash / non-thinking MaaS models do not 400. */
   includeThinkingField?: boolean;
   tools: unknown[];
 }) {
+  const identity = { model: input.model };
+  // seed-character / OCR / search etc. reject chat thinking wires — never pair
+  // reasoning_effort=high with thinking.disabled (Ark 400).
+  const specialtyNonThinking = NON_THINKING_SPECIALTY_IDENTITY.test(String(input.model || ""));
+  const alwaysThinking = !specialtyNonThinking
+    && (input.alwaysThinking === true || isAlwaysThinkingIdentity(identity));
+  const openAiCodex = !alwaysThinking && (input.openAiCodex === true || isOpenAiCodexIdentity(identity));
+  const effort = alwaysThinking
+    ? normalizeAlwaysThinkingEffort(input.reasoningEffort)
+    : openAiCodex
+      ? normalizeOpenAiCodexEffort(input.reasoningEffort)
+      : input.reasoningEffort;
+  const enableThinking = !specialtyNonThinking
+    && (alwaysThinking || input.enableThinking === true);
   if (input.wireApi === "responses") {
+    const includeReasoning = !specialtyNonThinking
+      && (alwaysThinking || openAiCodex || input.enableThinking !== false);
     return {
       model: input.model,
       stream: true,
       input: input.upstreamMessages,
       ...(input.includeStore === false ? {} : { store: !input.disableResponseStorage }),
-      // Omit reasoning on tool continuations that cannot round-trip opaque traces.
-      ...(input.enableThinking !== false
-        ? { reasoning: { effort: input.reasoningEffort, summary: "auto" as const } }
+      // Omit reasoning on tool continuations that cannot round-trip opaque traces,
+      // unless the upstream model rejects thinking=off or is OpenAI/Codex.
+      ...(includeReasoning
+        ? { reasoning: { effort, summary: "auto" as const } }
         : {}),
       ...(input.tools.length ? { tools: input.tools } : {})
     };
   }
-  const includeThinkingField = input.includeThinkingField !== false;
+  // DeepSeek/Kimi chat uses `thinking: { type }`. Sub2API Chat Completions and
+  // official OpenAI/Codex only accept `reasoning_effort` (low|medium|high|xhigh).
+  const includeThinkingField = !specialtyNonThinking
+    && (alwaysThinking || (!openAiCodex && input.includeThinkingField !== false));
+  if (openAiCodex) {
+    return {
+      model: input.model,
+      stream: true,
+      messages: input.upstreamMessages,
+      reasoning_effort: effort,
+      ...(input.tools.length ? { tools: input.tools } : {})
+    };
+  }
+  // Never emit reasoning_effort alongside thinking.disabled — upstreams (Ark/Doubao)
+  // reject "high + disabled". Thinking off → temperature only; thinking on → effort (+ optional type).
+  // Specialty non-thinking: temperature only (no effort, no thinking field).
   return {
     model: input.model,
     stream: true,
     messages: input.upstreamMessages,
-    ...(input.enableThinking
-      ? { reasoning_effort: input.reasoningEffort, ...(includeThinkingField ? { thinking: { type: "enabled" as const } } : {}) }
+    ...(enableThinking
+      ? {
+          reasoning_effort: effort,
+          ...(includeThinkingField ? { thinking: { type: "enabled" as const } } : {})
+        }
       : {
           temperature: 0.7,
           ...(includeThinkingField ? { thinking: { type: "disabled" as const } } : {})
@@ -73,8 +174,10 @@ export function buildModelRequestPayload(input: {
   };
 }
 
-/** Gateway models that can enter a server-side thinking mode. */
-const THINKING_MODEL_IDENTITY = /deepseek|qwen|doubao|ark|kimi|moonshot|minimax|thinking|reasoner/i;
+function identityLooksThinkingCapable(blob: string): boolean {
+  if (NON_THINKING_SPECIALTY_IDENTITY.test(blob)) return false;
+  return THINKING_MODEL_IDENTITY.test(blob);
+}
 
 /**
  * Server-side Auto hides the routed model behind the `auto` alias, so checking
@@ -90,15 +193,15 @@ export function requiresThinkingWireProtocol(input: {
 }) {
   const model = String(input.model ?? "").trim();
   const routed = String(input.routedModel ?? "").trim();
-  if (THINKING_MODEL_IDENTITY.test(`${input.provider ?? ""} ${model}`)) return true;
-  if (THINKING_MODEL_IDENTITY.test(routed)) return true;
+  if (identityLooksThinkingCapable(`${input.provider ?? ""} ${model}`)) return true;
+  if (identityLooksThinkingCapable(routed)) return true;
   if (model.toLowerCase() !== "auto") return false;
   // Auto keeps model=auto on the wire. If spring-app already named a concrete
   // target (hunyuan / flash / DeepSeek), that name decides thinking — scanning
   // the whole catalog would attach `reasoning` to MaaS models that reject it.
   if (routed) return false;
   return (input.candidateModels ?? []).some((candidate) =>
-    THINKING_MODEL_IDENTITY.test(`${candidate?.provider ?? ""} ${candidate?.model ?? ""}`));
+    identityLooksThinkingCapable(`${candidate?.provider ?? ""} ${candidate?.model ?? ""}`));
 }
 
 function gatewayRejectionText(payload: unknown, rawText = "") {
@@ -119,7 +222,16 @@ export function isUnsupportedRequestShapeGatewayRejection(status: number, payloa
   );
 }
 
+export function isAlwaysThinkingEffortRejection(status: number, payload: unknown, rawText = "") {
+  const text = gatewayRejectionText(payload, rawText);
+  if (/该模型始终思考|不支持关闭思考|请使用 low[、, ]\s*high 或 max/.test(text)) return true;
+  if (/\b1210\b/.test(text) && /思考/.test(text)) return true;
+  if (/always.?think|cannot disable thinking|thinking cannot be disabled/i.test(text)) return true;
+  return false;
+}
+
 export function shouldRetryModelRequestWithoutThinking(status: number, payload: unknown, rawText = "") {
+  if (isAlwaysThinkingEffortRejection(status, payload, rawText)) return false;
   return isThinkingContextGatewayRejection(status, payload, rawText)
     || isUnsupportedRequestShapeGatewayRejection(status, payload, rawText);
 }

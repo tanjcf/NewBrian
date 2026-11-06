@@ -8,7 +8,7 @@ import { McpProcessService } from "./mcp-process-service.js";
 import { TerminalSessionService } from "./terminal-session-service.js";
 
 const processManager = new ManagedChildProcessManager();
-function sendEvent(event: "terminal.update" | "mcp.status" | "agent.event" | "agent.model.request" | "agent.policy.request" | "agent.tool.request", value: unknown) {
+function sendEvent(event: "terminal.update" | "terminal.data" | "mcp.status" | "agent.event" | "agent.model.request" | "agent.policy.request" | "agent.tool.request", value: unknown) {
   const payload = JSON.parse(JSON.stringify(value)) as unknown;
   if (!isAgentHostData(payload) || !process.send) return;
   process.send({ version: agentHostProtocolVersion, kind: "event", event, payload });
@@ -19,7 +19,8 @@ const terminal = new TerminalSessionService({
   shell: process.env.SHELL?.trim() || (process.platform === "win32" ? "powershell.exe" : "/bin/zsh"),
   prompt: process.platform === "win32" ? "PS>" : "$",
   processManager,
-  onUpdate: (snapshot) => sendEvent("terminal.update", snapshot)
+  onUpdate: (snapshot) => sendEvent("terminal.update", snapshot),
+  onData: (chunk) => sendEvent("terminal.data", { chunk })
 });
 const mcp = new McpProcessService({ cwd: process.cwd(), processManager });
 const modelCallbacks = new AgentHostModelCallbacks({

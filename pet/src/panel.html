@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <title>芯芯的小窝</title>
+    <link rel="stylesheet" href="./panel.css?v=n3">
+  </head>
+  <body>
+    <div class="nest">
+      <header>
+        <div>
+          <strong id="pet-name">芯芯</strong>
+          <span id="form-name">奶猫 · Lv.1</span>
+          <span id="stage-name">刚回家</span>
+        </div>
+        <span id="days">陪伴 1 天</span>
+      </header>
+      <p class="meta">
+        <span>硬币 <strong id="coins">0</strong></span>
+        <span id="weather">天气读取中…</span>
+      </p>
+      <p class="feeling" id="feeling">我在呢。慢慢养我就好。</p>
+      <p class="bond boy" id="bond-hearts">亲密度 ♥♥♡♡♡</p>
+      <p class="diet" id="diet">破壳奶期：少食多餐，主食鲜奶。</p>
+      <div class="bars">
+        <div class="bar-row">
+          <span>成长</span>
+          <div class="track"><div id="growth-fill" class="fill growth"></div></div>
+          <span id="growth-note">Lv.1</span>
+        </div>
+        <div class="bar-row">
+          <span>肚肚</span>
+          <div class="track"><div id="hunger-fill" class="fill hunger"></div></div>
+          <span id="hunger-note">刚刚好</span>
+        </div>
+        <div class="bar-row">
+          <span>毛毛</span>
+          <div class="track"><div id="hygiene-fill" class="fill hygiene"></div></div>
+          <span id="hygiene-note">香香的</span>
+        </div>
+        <div class="bar-row">
+          <span>心情</span>
+          <div class="track"><div id="mood-fill" class="fill mood"></div></div>
+          <span id="mood-note">软软的</span>
+        </div>
+        <div class="bar-row">
+          <span>精神</span>
+          <div class="track"><div id="energy-fill" class="fill energy"></div></div>
+          <span id="energy-note">还醒着</span>
+        </div>
+        <div class="bar-row">
+          <span>健康</span>
+          <div class="track"><div id="health-fill" class="fill health"></div></div>
+          <span id="health-note">好好的</span>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" data-act="feed">🐟 喂食</button>
+        <button type="button" data-act="wash">🫧 梳洗</button>
+        <button type="button" data-act="play">🧶 逗逗</button>
+        <button type="button" data-act="sleep">🌙 哄睡</button>
+      </div>
+      <nav class="tabs">
+        <button type="button" data-tab="shop" class="on">商店</button>
+        <button type="button" data-tab="bag">背包</button>
+        <button type="button" data-tab="hospital">医院</button>
+        <button type="button" data-tab="home">家具</button>
+      </nav>
+      <div id="tab-shop" class="tab-body"></div>
+      <div id="tab-bag" class="tab-body hidden"></div>
+      <div id="tab-hospital" class="tab-body hidden"></div>
+      <div id="tab-home" class="tab-body hidden"></div>
+      <form id="talk">
+        <input id="talk-input" maxlength="40" placeholder="跟它说悄悄话，比如：想你了" autocomplete="off">
+        <button type="submit">送信</button>
+      </form>
+      <p class="tip">从奶猫开始一小口喂。形态会从奶猫变成团子、小芯、成猫；「刚回家」到「家人」是和你的关系，不是体型。</p>
+    </div>
+    <script src="./panel.js"></script>
+  </body>
+</html>

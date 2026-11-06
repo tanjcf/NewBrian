@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#1A2030"/>
+  <rect x="0" y="0" width="18" height="720" fill="#1C2644"/>
+  <rect x="980" y="0" width="300" height="720" fill="#1C2644" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#1C2644" opacity=".35"/>
+  <text x="72" y="118" fill="#1C2644" font-size="22" font-family="Microsoft YaHei, sans-serif">网页幻灯片</text>
+  <text x="72" y="320" fill="#F0ECE3" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">Signal</text>
+  <text x="72" y="390" fill="#F0ECE3" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">Deep navy canvas with bone paper and a single muted-gold accent; institutional with quiet weight.</text>
+  <rect x="72" y="430" width="160" height="8" fill="#1C2644"/>
+  <text x="72" y="640" fill="#F0ECE3" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">Anything that should feel weighty, considered, and credibly institutional: investor decks, board presentations, consulting deliverables, legal / policy briefs, advisory pitches. Also a strong choice for tech, research, or brand work that wants to read as quietly authoritative rather than loud.</text>
+</svg>

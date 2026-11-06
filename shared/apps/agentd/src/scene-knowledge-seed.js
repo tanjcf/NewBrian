@@ -39,9 +39,9 @@ export const SCENE_KNOWLEDGE_MARKDOWN = {
 
 **右侧 Tools 子架构（必走）：** 行情 / 组合 / 策略 / 雷达 / 研究笔记。
 
-工具：\`quant.market.query\` 查询 OHLCV；\`quant.portfolio.create\` 创建 Skill 模拟组合并同步右侧组合面板；\`quant.strategy.run\` 运行策略并同步组合结果；\`quant.radar.create\` / \`quant.note.add\` 同步雷达与研究笔记。用户要求创建组合时，只生成 Skill 文档不算完成，必须调用组合工具。
+工具：\`quant.market.query\` 查询真实 OHLCV；\`quant.skill.list\` 查找已保存策略；\`quant.portfolio.create\` 创建项目级策略 Skill 和独立模拟组合，支持 trend-following、mean-reversion 或声明式 buy/sell/tracking 规则；\`quant.strategy.run\` 默认读取已保存 Skill 并模拟买卖；\`quant.radar.scan\` 按真实市场快照和日线扫描候选，只通知、不下单；\`quant.automation.create\` 创建交易日模拟策略自动化；\`quant.note.add\` 写入研究笔记。所有成交仅模拟，不连接真实券商。
 
-约束：默认模拟交易，不连接真实券商；不得编造价格；真正行情和组合结果必须由右侧 tools 写入并刷新。
+约束：永远只做模拟交易，不连接真实券商；不得编造价格；雷达只通知，自动化才调用策略模拟买卖。
 `,
   game: `# 游戏制作场景
 
@@ -87,9 +87,9 @@ export const SCENE_KNOWLEDGE_MARKDOWN = {
 
 能力：文稿、审校、批注、变更集与导出。
 
-**右侧 Tools 子架构（必走）：** 文稿 / 审校 / 项目与文件。
+**右侧 Tools 子架构（必走）：** 文稿 / PPT / 审校 / 项目与文件。
 
-通过文档工作台、批注、审校、变更集和导出工具操作右侧 Tools；文件变更先预览，用户确认后再导出。Skill 生成的说明不等于右侧文档已修改。
+先在右侧 PPT 模板墙点选 SkillHub 展示图（或先选文种），在 Markdown / 网页元素画布上写作并用画笔标注。点选后的提示词在 \`outputs/drafts/.ppt-template-prompt.md\`，只执行该模板所属技能段。\`document.create_*\` 与 \`artifact.create\` 的 pptx/docx/pdf 只落 \`outputs/drafts/\` 草稿，必须等用户在右侧点「确认导出」后才生成 Office 成品。演示稿编辑态用 \`imagePlaceholder\`，不要先 \`image_generate\`。文档字体以用户上传的 docx 样张为准。Skill 生成的说明不等于右侧文档已修改。
 `
 };
 
@@ -118,7 +118,7 @@ export function buildSceneToolsRoutingMarkdown(workspaceKey) {
     music: "`music.daw.save` / `music.song.generate` / `music.project.inspect` / `music.render.*`",
     data: "`data.file.import_local` / `data.analysis.*` / `data.dataset.*`",
     software: "右侧终端 / 代码 / 测试 / 部署 / Flow",
-    document: "文档工作台 / 审校 / 导出 / document.create_*"
+    document: "文档工作台 / PPT 模板墙 / 样张样式 / 确认导出 / document.create_*"
   }[key] || "本场景已注册的右侧 Tools";
 
   return `# ${SCENE_TOOLS_TEMPLATE_MARKER}

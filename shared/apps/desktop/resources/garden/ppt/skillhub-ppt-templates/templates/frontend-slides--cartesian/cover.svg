@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#EDE8E0"/>
+  <rect x="0" y="0" width="18" height="720" fill="#8A8178"/>
+  <rect x="980" y="0" width="300" height="720" fill="#8A8178" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#8A8178" opacity=".35"/>
+  <text x="72" y="118" fill="#8A8178" font-size="22" font-family="Microsoft YaHei, sans-serif">网页幻灯片</text>
+  <text x="72" y="320" fill="#1A1A1A" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">Cartesian</text>
+  <text x="72" y="390" fill="#1A1A1A" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">Quiet warm-neutral palette with classical Playfair serifs; tasteful and unhurried.</text>
+  <rect x="72" y="430" width="160" height="8" fill="#8A8178"/>
+  <text x="72" y="640" fill="#1A1A1A" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">Anything that should feel quiet, considered, and grown-up: investment theses, white papers, advisory work, longform research, gallery / cultural decks. Also a strong choice for editorial features, founder reflections, or any deck where restraint is the message — including across tech and finance.</text>
+</svg>

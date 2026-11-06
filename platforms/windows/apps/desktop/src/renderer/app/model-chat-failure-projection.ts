@@ -1,3 +1,5 @@
+import { isModelGatewayTimeoutError } from "../../shared/model-user-facing-error.ts";
+
 export interface FailedAssistantProjectionInput {
   content?: string;
   reasoningSummary?: string;
@@ -17,15 +19,23 @@ export function projectModelChatFailure(
   livePartial = ""
 ) {
   const preservedContent = preserveAssistantPartial(message, livePartial);
+  const gatewayTimeout = isModelGatewayTimeoutError(errorMessage);
+  // Design: gateway wait timeouts keep the timeout copy visible without inventing
+  // a generic 「请求未能完成」 wrapper that hides the 「生成超时中断」 card branch.
   const visibleContent = preservedContent.trim()
     ? preservedContent
-    : `请求未能完成：${errorMessage}`;
+    : gatewayTimeout
+      ? errorMessage
+      : `请求未能完成：${errorMessage}`;
   const existingReasoning = String(message.reasoningSummary || "").trim();
+  const reasoningSuffix = gatewayTimeout
+    ? `本轮因网关/上游等待超时中断：${errorMessage}`
+    : `本轮在完成前发生异常：${errorMessage}`;
   return {
     content: visibleContent,
     reasoningSummary: existingReasoning
-      ? `${existingReasoning}\n\n本轮在完成前发生异常：${errorMessage}`
-      : `本轮在完成前发生异常：${errorMessage}`,
+      ? `${existingReasoning}\n\n${reasoningSuffix}`
+      : reasoningSuffix,
     excludeFromModelContext: true as const
   };
 }

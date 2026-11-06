@@ -184,6 +184,21 @@ export function extractResponsesEnvelopeFromSse(rawText: string): StructuredMode
   };
 }
 
+/** Upstream failure carried inside an already-open SSE stream (HTTP 200 + response.failed). */
+export function sseTerminalFailureMessage(rawText: string): string {
+  for (const line of String(rawText || "").split(/\r?\n/)) {
+    if (!line.startsWith("data:")) continue;
+    const dataText = line.slice(5).trim();
+    if (!dataText || dataText === "[DONE]") continue;
+    let event: any;
+    try { event = JSON.parse(dataText); } catch { continue; }
+    if (event?.type !== "response.failed") continue;
+    const message = event.response?.error?.message || event.error?.message;
+    if (typeof message === "string" && message.trim()) return message.trim();
+  }
+  return "";
+}
+
 export function extractChatEnvelopeFromSse(rawText: string): StructuredModelEnvelope {
   const textParts: string[] = [];
   const reasoningParts: string[] = [];

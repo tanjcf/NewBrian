@@ -10,7 +10,6 @@ import {
   shouldMainAgentHandleDirectly,
   type OrchestratorDecisionTrace
 } from "./agent-orchestrator-policy.ts";
-import { shouldAutoDelegateHeavyWork } from "./auto-orchestrator-policy.ts";
 import { GOVERNMENT_RESEARCH_WRITING_PRODUCT_ENABLED } from "../shared/product-flags.js";
 import {
   compareModelsByEffectivenessThenCost,
@@ -267,16 +266,23 @@ const VISION_MODEL_NAME_RE =
 const VIDEO_CAPABILITY_RE =
   /^(?:video|t2v|i2v|text[_-]?to[_-]?video|image[_-]?to[_-]?video|video[_-]?gen(?:eration)?|musesteamer|pixverse|vidu|minimax-video|yt-video|kling|hy-video)$/i;
 const VIDEO_MODEL_NAME_RE =
-  /(?:^|[^a-z0-9])(?:seedance|kling|runway|luma|pika|wanx|wan2\.|hy-?video|hunyuan[-_]?video|doubao-seedance|musesteamer|muse[-_]?steamer|pixverse|vidu|minimax-video|yt-video|humanactor|t2v|i2v|video[-_]?gen)(?:[^a-z0-9]|$)/i;
+  /(?:^|[^a-z0-9\u4e00-\u9fff])(?:seedance|kling|runway|luma|pika|wanx|wan2\.|hy-?video|hunyuan[-_]?video|doubao-seedance|musesteamer|muse[-_]?steamer|pixverse|vidu|minimax[-_\s]?video|minimax\s*视频|yt-video|优图\s*视频|humanactor|t2v|i2v|video[-_]?gen|文生视频|图生视频|视频生成)(?:[^a-z0-9\u4e00-\u9fff]|$)/i;
 const MUSIC_CAPABILITY_RE = /^(?:music|audio|music[_-]?generation)$/i;
 const MUSIC_MODEL_NAME_RE =
-  /(?:^|[^a-z0-9])(?:minimax-music|music-2\.6|music[_-]?gen)(?:[^a-z0-9]|$)/i;
+  /(?:^|[^a-z0-9\u4e00-\u9fff])(?:minimax[-_\s]?music|minimax\s*音乐|music-2\.6|music[_-]?gen|音乐生成|生音乐)(?:[^a-z0-9\u4e00-\u9fff]|$)|(?:^|[\s_\-])音乐(?:$|[\s_\-])/i;
 const THREE_D_CAPABILITY_RE = /^(?:3d|text[_-]?to[_-]?3d|image[_-]?to[_-]?3d)$/i;
 const THREE_D_MODEL_NAME_RE =
   /(?:^|[^a-z0-9])(?:hy-3d|seed3d|meshy|tripo|text-to-3d)(?:[^a-z0-9]|$)/i;
-const OCR_CAPABILITY_RE = /^(?:ocr|document|image[_-]?to[_-]?text|paddleocr|structurev3)$/i;
+const OCR_CAPABILITY_RE = /^(?:ocr|image[_-]?to[_-]?text|paddleocr|structurev3|doc[_-]?ocr)$/i;
 const OCR_MODEL_NAME_RE =
-  /(?:^|[^a-z0-9])(?:deepseek-ocr|paddleocr|pp-structurev3|structurev3)(?:[^a-z0-9]|$)/i;
+  /(?:^|[^a-z0-9])(?:brain[-_]?ocr|deepseek-ocr|paddleocr|pp-structurev3|structurev3|scnet[-_]?ocr)(?:[^a-z0-9]|$)/i;
+const DOC_CONVERT_CAPABILITY_RE = /^(?:doc[_-]?convert|convert|pdf[_-]?to[_-]?word|image[_-]?to[_-]?word|image[_-]?to[_-]?ppt)$/i;
+const DOC_CONVERT_MODEL_NAME_RE =
+  /(?:PDF\s*转\s*Word|PDF[_-]?TO[_-]?WORD|IMAGE[_-]?TO[_-]?WORD|IMAGE[_-]?TO[_-]?PPT|图片转\s*Word|图片转\s*PPT|doc[_-]?convert)/i;
+const WEB_SEARCH_CAPABILITY_RE =
+  /^(?:web[_-]?search|search|web[_-]?reader|reader|fetch|file[_-]?parse)$/i;
+const WEB_SEARCH_MODEL_NAME_RE =
+  /(?:标注搜索|高级搜索|引擎搜索|夸克搜索|智谱\s*网页阅读|网页阅读|web[_-]?search|web[_-]?reader)/i;
 
 export function attachmentLooksLikeImage(attachment: {
   name?: string;
@@ -474,6 +480,7 @@ export function is3dCapableModel(
 export function isOcrCapableModel(
   option: Pick<AuthorizedModelOption, "model" | "provider" | "capabilities" | "label" | "routing">
 ): boolean {
+  if (isDocConvertCapableModel(option)) return false;
   const haystack = [
     String(option.model || ""),
     String(option.label || ""),
@@ -485,7 +492,36 @@ export function isOcrCapableModel(
   return OCR_MODEL_NAME_RE.test(haystack);
 }
 
-/** OCR / embedding / TTS / character / video-gen / music / 3D models reject normal chat+tools payloads. */
+export function isDocConvertCapableModel(
+  option: Pick<AuthorizedModelOption, "model" | "provider" | "capabilities" | "label" | "routing">
+): boolean {
+  const haystack = [
+    String(option.model || ""),
+    String(option.label || ""),
+    String(option.provider || ""),
+    ...modelCapabilityTags(option)
+  ].join(" ");
+  const caps = modelCapabilityTags(option);
+  if (caps.some((tag) => DOC_CONVERT_CAPABILITY_RE.test(tag))) return true;
+  return DOC_CONVERT_MODEL_NAME_RE.test(haystack);
+}
+
+/** 智谱联网检索 / 网页阅读 / 文件解析工具模型，不能当对话主模型。 */
+export function isWebSearchSpecialtyModel(
+  option: Pick<AuthorizedModelOption, "model" | "provider" | "capabilities" | "label" | "routing">
+): boolean {
+  const haystack = [
+    String(option.model || ""),
+    String(option.label || ""),
+    String(option.provider || ""),
+    ...modelCapabilityTags(option)
+  ].join(" ");
+  const caps = modelCapabilityTags(option);
+  if (caps.some((tag) => WEB_SEARCH_CAPABILITY_RE.test(tag))) return true;
+  return WEB_SEARCH_MODEL_NAME_RE.test(haystack);
+}
+
+/** OCR / embedding / TTS / character / video-gen / music / 3D / web-search models reject normal chat+tools payloads. */
 export function isSpecializedNonChatModel(
   option: Pick<AuthorizedModelOption, "model" | "provider" | "capabilities" | "label" | "routing">
 ): boolean {
@@ -494,19 +530,72 @@ export function isSpecializedNonChatModel(
   if (isMusicCapableModel(option)) return true;
   if (is3dCapableModel(option)) return true;
   if (isOcrCapableModel(option)) return true;
+  if (isDocConvertCapableModel(option)) return true;
+  if (isWebSearchSpecialtyModel(option)) return true;
   const haystack = [
     String(option.model || ""),
     String(option.label || ""),
     String(option.provider || ""),
     ...modelCapabilityTags(option)
   ].join(" ");
-  return /(?:^|[^a-z0-9])(?:ocr|embedding|embed|rerank|tts|asr|whisper|speech|realtime-audio|image-gen|imagen|dall-?e|flux|character|seed-character)(?:[^a-z0-9]|$)/i
+  if (/(?:hy[-_]?asr|asrproxy|speech[-_]?to[-_]?text|transcription)/i.test(haystack)) return true;
+  return /(?:^|[^a-z0-9\u4e00-\u9fff])(?:ocr|embedding|embed|rerank|tts|asr|whisper|speech|realtime-audio|image-gen|imagen|dall-?e|flux|character|seed-character|pixverse|minimax-speech|minimax[-_\s]?video|minimax\s*视频|标注搜索|高级搜索|引擎搜索|夸克搜索|网页阅读)(?:[^a-z0-9\u4e00-\u9fff]|$)/i
     .test(haystack);
 }
 
 /** Models eligible for Auto constraint solving (active routing profile required). */
 export function isAutoRoutingEligible(option: AuthorizedModelOption): boolean {
   return option.routing?.schema_version === 1 && option.routing.status === "active";
+}
+
+/**
+ * Composer / settings dropdown: only ordinary chat models.
+ * OCR、文档转化、生图/视频/音乐/TTS、联网搜索/网页阅读等专项能力不出现在下拉，避免被当成对话模型点选。
+ */
+export function isComposerMenuSelectableModel(
+  option: Pick<AuthorizedModelOption, "model" | "provider" | "capabilities" | "label" | "routing">
+): boolean {
+  const model = String(option.model || "").trim();
+  if (!model) return false;
+  if (/^auto$/i.test(model)) return true;
+  return !isSpecializedNonChatModel(option);
+}
+
+export function filterComposerMenuModels<T extends Pick<AuthorizedModelOption, "model" | "provider" | "capabilities" | "label" | "routing">>(
+  available: T[]
+): T[] {
+  return available.filter((item) => isComposerMenuSelectableModel(item));
+}
+
+/**
+ * Keep the full catalog for specialty short-circuits, but only surface chat-capable
+ * models in composer/settings menus. If the persisted selection is a specialty model,
+ * fall back to Auto so the UI cannot keep a hidden model selected.
+ */
+export function projectComposerVisibleModelSelection(input: {
+  availableModels: AuthorizedModelOption[];
+  model: string;
+  reviewModel?: string;
+}): {
+  menuModels: AuthorizedModelOption[];
+  model: string;
+  reviewModel: string;
+} {
+  const menuModels = filterComposerMenuModels(input.availableModels);
+  const requested = String(input.model || "").trim();
+  const requestedAuto = !requested || /^auto$/i.test(requested);
+  const model = requestedAuto
+    || !menuModels.some((item) => item.model.toLowerCase() === requested.toLowerCase())
+    ? "auto"
+    : requested;
+  const reviewRequested = String(input.reviewModel || "").trim();
+  const reviewModel = menuModels.find(
+    (item) => item.model.toLowerCase() === reviewRequested.toLowerCase()
+  )?.model
+    ?? menuModels.find((item) => item.model.toLowerCase() === model.toLowerCase())?.model
+    ?? menuModels[0]?.model
+    ?? "";
+  return { menuModels, model, reviewModel };
 }
 
 export function filterAutoRoutingPool(available: AuthorizedModelOption[]): AuthorizedModelOption[] {
@@ -600,6 +689,7 @@ function buildFallbackChain(input: {
   const maxTier = Math.min(3, selectedTier + maxCascade);
   return [...input.pool]
     .filter((item) => item.model.toLowerCase() !== input.selected.model.toLowerCase())
+    .filter((item) => !isSpecializedNonChatModel(item))
     .filter((item) => {
       const tier = item.routing?.tier ?? 1;
       return tier >= selectedTier && tier <= maxTier;
@@ -916,19 +1006,13 @@ export function resolveAutoConstraintDecision(input: {
       text: input.latestUserText,
       selectedSkillNames: input.selectedSkillNames
     });
-    const autoDelegateHeavy = shouldAutoDelegateHeavyWork({
-      taskClass,
-      latestUserText: input.latestUserText
-    });
     const preferLight = preferVideo || preferMusic || prefer3d || preferOcr
       ? false
-      : autoDelegateHeavy
-        ? true
-        : prefersLightAutoModel({
-            taskClass,
-            optimizeFor,
-            latestUserText: input.latestUserText
-          });
+      : prefersLightAutoModel({
+          taskClass,
+          optimizeFor,
+          latestUserText: input.latestUserText
+        });
     const chatPool = available.filter((item) => !isSpecializedNonChatModel(item));
     const videoFallbackPool = preferVideo
       ? available.filter((item) => isVideoCapableModel(item))
@@ -975,11 +1059,9 @@ export function resolveAutoConstraintDecision(input: {
       ? (videoFallbackPool.length ? "video_capable" : "video_model_unavailable_use_tools")
       : preferVision
         ? "vision_capable"
-        : autoDelegateHeavy
-          ? "prefer_flash_for_orchestrator"
-          : preferLight
-            ? "prefer_flash_for_light_task"
-            : "prefer_pro_for_heavy_task";
+        : preferLight
+          ? "prefer_flash_for_light_task"
+          : "prefer_pro_for_heavy_task";
     const modeNote = videoFallbackPool.length
       ? "（视频）"
       : visionFallbackPool.length
@@ -991,7 +1073,7 @@ export function resolveAutoConstraintDecision(input: {
             : "（高质量）";
     const orchestrator = buildOrchestratorTrace({
       intent: direct.intent,
-      handledBy: autoDelegateHeavy ? "router" : "main",
+      handledBy: "main",
       canHandleDirectly: false,
       reasonCodes: [
         ...direct.reasonCodes,
@@ -999,7 +1081,6 @@ export function resolveAutoConstraintDecision(input: {
         "routing_pool_empty",
         "degraded_first_available",
         strengthCode,
-        ...(autoDelegateHeavy ? ["auto_orchestrator_delegate_first"] : []),
         ...(videoFallbackPool.length
           ? ["requires_video", "video_capable"]
           : preferVideo
@@ -1086,10 +1167,6 @@ export function resolveAutoConstraintDecision(input: {
   const preferOcr = looksLikeOcrRequest(input.latestUserText) && Boolean(input.hasImageAttachments);
   // Codex does not switch models because the turn contains an image.
   const preferVision = false;
-  const autoDelegateHeavy = shouldAutoDelegateHeavyWork({
-    taskClass,
-    latestUserText: input.latestUserText
-  });
   const videoEligible = eligible.filter((item) => isVideoCapableModel(item));
   const imageEligible = eligible.filter((item) => isImageGenerationCapableModel(item));
   const musicEligible = eligible.filter((item) => isMusicCapableModel(item));
@@ -1131,13 +1208,11 @@ export function resolveAutoConstraintDecision(input: {
 
   const preferLight = preferVideo || preferImage || preferMusic || prefer3d || preferOcr
     ? false
-    : autoDelegateHeavy
-      ? true
-      : prefersLightAutoModel({
-          taskClass,
-          optimizeFor,
-          latestUserText: input.latestUserText
-        });
+    : prefersLightAutoModel({
+        taskClass,
+        optimizeFor,
+        latestUserText: input.latestUserText
+      });
   const ranked = [...constrained].sort((left, right) => {
     // Heavy/general delivery: effectiveness first, cost only as a near-tie breaker.
     if (!preferVision && preferLight === false) {
@@ -1172,16 +1247,7 @@ export function resolveAutoConstraintDecision(input: {
       optimizeFor
     }) || left.model.localeCompare(right.model);
   });
-  const selectedModel = autoDelegateHeavy
-    ? (pickParentAgentModelForTask({
-        availableModels: constrained,
-        taskClass,
-        optimizeFor,
-        latestUserText: input.latestUserText,
-        defaultModel: subscriptionSafeDefault || undefined,
-        preferLight: true
-      }) ?? ranked[0])
-    : ranked[0];
+  const selectedModel = ranked[0];
   const reasonCodes = [
     ...blockedDefaultAgentCodes,
     `task_class=${taskClass}`,
@@ -1202,13 +1268,10 @@ export function resolveAutoConstraintDecision(input: {
               ? (requireOcr ? "ocr_capable" : "ocr_model_unavailable_use_vision")
               : preferVision
                 ? "vision_capable"
-                : autoDelegateHeavy
-                  ? "prefer_flash_for_orchestrator"
-                  : preferLight
-                    ? "prefer_flash_for_light_task"
-                    : "prefer_pro_for_heavy_task"
+                : preferLight
+                  ? "prefer_flash_for_light_task"
+                  : "prefer_pro_for_heavy_task"
   ];
-  if (autoDelegateHeavy) reasonCodes.push("auto_orchestrator_delegate_first");
   if (requireVideo) reasonCodes.push("requires_video", "video_capable");
   else if (preferVideo) reasonCodes.push("needs_video_gen_channel", "prefer_pro_for_video_task");
   if (requireImage) reasonCodes.push("requires_image", "image_capable");
@@ -1239,8 +1302,7 @@ export function resolveAutoConstraintDecision(input: {
     reasonCodes: [
       ...direct.reasonCodes,
       ...blockedDefaultAgentCodes,
-      ...reasonCodes,
-      ...(autoDelegateHeavy ? ["handled_by_orchestrator"] : [])
+      ...reasonCodes
     ]
   });
   return {
@@ -1321,7 +1383,7 @@ export function isAutoModelFallbackBlocked(error: unknown): boolean {
 export function isAbnormalModelStepError(error: unknown): boolean {
   if (isAutoModelFallbackBlocked(error)) return false;
   const message = error instanceof Error ? error.message : String(error ?? "");
-  return /HTTP\s+(?:429|500|502|503|504|524)\b|模型请求过于频繁|可重试|retry|timeout|timed out|aborted due to timeout|fetch failed|failed to fetch|econnreset|econnrefused|enotfound|eai_again|und_err_connect_timeout|und_err_headers_timeout|und_err_body_timeout|无法连接模型网关|连接模型网关超时|stream inactive|did not include assistant content or tool calls|stream ended before a terminal event|stream timed out before producing output|Model step did not return a response/i.test(
+  return /HTTP\s+(?:429|500|502|503|504|524)\b|模型请求过于频繁|可重试|retry|timeout|timed out|aborted due to timeout|fetch failed|failed to fetch|econnreset|econnrefused|enotfound|eai_again|und_err_connect_timeout|und_err_headers_timeout|und_err_body_timeout|无法连接模型网关|连接模型网关超时|stream inactive|did not include assistant content or tool calls|stream ended before a terminal event|stream timed out before producing output|Model step did not return a response|Field\s*'ocrType'\s*cannot\s*be\s*null|ocrType\s*cannot\s*be\s*null|ocr_type\s*cannot\s*be\s*null/i.test(
     message
   );
 }
@@ -1338,16 +1400,16 @@ export function advanceAutoModelFallback(input: {
   const chain = (input.fallback_chain ?? [])
     .map((model) => String(model || "").trim())
     .filter(Boolean);
-  const nextIndex = Math.max(0, Number(input.fallback_index) || 0) + 1;
-  if (nextIndex > chain.length) return null;
-  const model = chain[nextIndex - 1];
-  if (!model || model.toLowerCase() === String(input.selected || "").trim().toLowerCase()) {
-    if (nextIndex >= chain.length) return null;
-    const skipped = chain[nextIndex];
-    if (!skipped) return null;
-    return { model: skipped, fallback_index: nextIndex + 1 };
+  const selected = String(input.selected || "").trim().toLowerCase();
+  let cursor = Math.max(0, Number(input.fallback_index) || 0);
+  while (cursor < chain.length) {
+    const model = chain[cursor];
+    cursor += 1;
+    if (!model || model.toLowerCase() === selected) continue;
+    if (isSpecializedNonChatModel({ model, label: model, provider: "", capabilities: [] })) continue;
+    return { model, fallback_index: cursor };
   }
-  return { model, fallback_index: nextIndex };
+  return null;
 }
 
 export function isAutoModelFallbackEnabled(decision: {

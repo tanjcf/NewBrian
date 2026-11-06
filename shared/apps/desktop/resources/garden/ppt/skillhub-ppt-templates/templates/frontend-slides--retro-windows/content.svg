@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#000000"/>
+  <text x="72" y="86" fill="#FFFFFF" font-size="34" font-weight="700" font-family="Microsoft YaHei, sans-serif">Retro Windows</text>
+  <rect x="72" y="108" width="88" height="6" fill="#0000A0"/>
+  <rect x="72" y="160" width="540" height="480" fill="rgba(255,255,255,.12)"/>
+  <rect x="96" y="200" width="220" height="18" fill="#0000A0" opacity=".85"/>
+  <rect x="96" y="240" width="480" height="12" fill="#FFFFFF" opacity=".28"/>
+  <rect x="96" y="268" width="420" height="12" fill="#FFFFFF" opacity=".18"/>
+  <rect x="96" y="320" width="160" height="160" fill="#0000A0" opacity=".55"/>
+  <rect x="280" y="320" width="160" height="160" fill="#0000A0" opacity=".28"/>
+  <rect x="464" y="320" width="120" height="160" fill="#FFFFFF" opacity=".12"/>
+  <rect x="668" y="160" width="540" height="220" fill="#0000A0" opacity=".22"/>
+  <text x="700" y="250" fill="#FFFFFF" font-size="48" font-weight="700" font-family="Microsoft YaHei, sans-serif">128</text>
+  <text x="700" y="300" fill="#FFFFFF" opacity=".65" font-size="20" font-family="Microsoft YaHei, sans-serif">关键指标</text>
+  <rect x="668" y="420" width="540" height="220" fill="rgba(255,255,255,.12)"/>
+  <rect x="700" y="470" width="460" height="16" fill="#FFFFFF" opacity=".2"/>
+  <rect x="700" y="508" width="380" height="16" fill="#FFFFFF" opacity=".14"/>
+  <rect x="700" y="546" width="420" height="16" fill="#FFFFFF" opacity=".1"/>
+</svg>

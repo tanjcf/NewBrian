@@ -1,9 +1,10 @@
 import type { ChatMessage } from "@codex-forge/protocol";
 import {
-  DEFAULT_CONTEXT_WINDOW_TOKENS,
+  FALLBACK_CONTEXT_WINDOW_TOKENS as DEFAULT_CONTEXT_WINDOW_TOKENS,
   estimateMessagesAndEventsTokens,
+  estimateRequestPressureBytes,
   estimateTextTokens,
-  shouldCompactByTokenCount
+  needsCompactionMaintenance
 } from "./context-budget-policy.ts";
 
 export const CODEX_COMPACTION_PROMPT = `You are performing a CONTEXT CHECKPOINT COMPACTION. Create a handoff summary for another LLM that will resume the task.
@@ -76,12 +77,24 @@ export function shouldCompactThreadMessages(
   messages: ChatMessage[],
   previous?: ThreadContextState,
   modelContextWindow = DEFAULT_CONTEXT_WINDOW_TOKENS,
-  events?: Array<{ type?: string; payload?: unknown }>
+  events?: Array<{ type?: string; payload?: unknown }>,
+  options?: { systemPrompt?: string; tools?: unknown[]; force?: boolean }
 ) {
   const activeMessages = activeThreadMessages(messages, previous);
-  if (activeMessages.length <= 1) return false;
+  if (activeMessages.length <= 1 && !options?.force) return false;
   const estimatedTokens = estimateMessagesAndEventsTokens(activeMessages, events);
-  return shouldCompactByTokenCount(estimatedTokens, modelContextWindow);
+  const estimatedBytes = estimateRequestPressureBytes({
+    messages: activeMessages,
+    events,
+    systemPrompt: options?.systemPrompt,
+    tools: options?.tools
+  });
+  return needsCompactionMaintenance({
+    estimatedTokens,
+    estimatedBytes,
+    modelContextWindow,
+    force: options?.force
+  });
 }
 
 function collectRetainedUserMessages(messages: ChatMessage[]) {

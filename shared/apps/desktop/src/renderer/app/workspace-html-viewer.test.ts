@@ -16,4 +16,9 @@ test("HTML artifact viewer defaults to sandboxed preview with source toggle", ()
   assert.match(viewer, /workspace-artifact-html-stage/);
   assert.match(viewer, /DocumentMarkingLayer/);
   assert.match(workspace, /kind === "html"[\s\S]{0,700}marking=\{\{/);
+  assert.match(viewer, /htmlElement/);
+  assert.match(workspace, /htmlElement/);
+  assert.match(workspace, /format: "markdown"/);
+  assert.match(workspace, /data-style-card/);
+  assert.match(workspace, /DocumentMarkingLayer/);
 });

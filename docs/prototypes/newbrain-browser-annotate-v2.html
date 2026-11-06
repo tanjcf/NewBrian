@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NewBrain · 页面标注</title>
+  <link rel="icon" href="../product/assets/brain-logo.jpg" />
+  <style>
+    :root {
+      --bg: #ffffff;
+      --line: #e7e7e7;
+      --text: #20242c;
+      --muted: #8b919c;
+      --soft: #f4f4f5;
+      --bubble: #f3f3f4;
+      --blue: #0b8fe8;
+      --mark: #d88621;
+      --mark-ink: #8a4d08;
+      --mark-bg: #fff3df;
+      --panel: #fbfcfd;
+      --shadow: 0 20px 48px rgba(24, 31, 42, 0.08);
+      --sans: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      font-family: var(--sans); color: var(--text); background: #cfd3da;
+      font-size: 14px; -webkit-font-smoothing: antialiased;
+    }
+    button, textarea { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .mono { font-family: Consolas, "Cascadia Code", monospace; }
+
+    .app { height: 100%; display: grid; grid-template-rows: 52px 1fr 56px; }
+    .director {
+      display: flex; align-items: center; gap: 14px;
+      padding: 0 16px; background: #fff; border-bottom: 1px solid var(--line);
+    }
+    .brand { width: 22px; height: 22px; border-radius: 6px; overflow: hidden; background: #111; }
+    .brand img { width: 22px; height: 22px; object-fit: cover; display: block; }
+    .director h1 { margin: 0; font-size: 14px; font-weight: 650; }
+    .director .sub { color: var(--muted); font-size: 12px; margin-top: 1px; }
+    .spacer { flex: 1; }
+    .seg {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+      padding: 4px; background: var(--soft); border-radius: 10px;
+    }
+    .seg button {
+      min-height: 28px; border: 0; border-radius: 8px; background: transparent;
+      color: var(--muted); font-size: 13px; font-weight: 600; padding: 0 12px;
+    }
+    .seg button.on { background: #fff; color: var(--text); }
+    .ghost, .primary {
+      height: 30px; padding: 0 12px; border-radius: 8px;
+      border: 1px solid var(--line); background: #fff;
+    }
+    .primary { background: #111827; color: #fff; border-color: #111827; }
+
+    .brief { display: none; overflow: auto; background: #f4f5f7; }
+    .app.briefing .brief { display: block; }
+    .app.briefing .stage, .app.briefing .steps { display: none; }
+    .brief-inner { width: min(980px, calc(100% - 48px)); margin: 28px auto 40px; }
+    .kicker { font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+    .brief-inner h2 { margin: 0 0 10px; font-size: 28px; letter-spacing: -.03em; line-height: 1.25; }
+    .lead { margin: 0 0 18px; color: #4b5563; line-height: 1.7; max-width: 720px; }
+    .tri { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+    .card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 16px; }
+    .card h3 { margin: 0 0 6px; font-size: 15px; }
+    .card p { margin: 0; color: #4b5563; font-size: 13px; line-height: 1.65; }
+
+    .stage { min-height: 0; padding: 12px; }
+    .nb {
+      height: 100%; background: #fff; border: 1px solid #c5c9d0; border-radius: 8px;
+      box-shadow: 0 14px 36px rgba(24, 31, 42, 0.14);
+      display: grid; grid-template-rows: 32px 1fr; overflow: hidden;
+    }
+    .titlebar {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 10px; border-bottom: 1px solid #eceef2; font-size: 12px; color: #5d6570;
+    }
+    .titlebar .menus { display: flex; gap: 12px; }
+    .win-btns { display: flex; gap: 7px; }
+    .win-btns i { width: 11px; height: 11px; border-radius: 50%; background: #e6e6e6; display: block; }
+
+    .nb-body {
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 220px minmax(0, 1fr) minmax(420px, 46%);
+    }
+    .nb.expanded .sidebar { display: none; }
+    .nb.expanded .nb-body { grid-template-columns: minmax(0, 1fr) minmax(520px, 1.2fr); }
+
+    .sidebar {
+      background: #fcfcfc; border-right: 1px solid var(--line);
+      display: flex; flex-direction: column; padding: 8px 10px 12px;
+    }
+    .scene {
+      height: 36px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 8px; font-size: 13px; font-weight: 600;
+    }
+    .nav-btn {
+      min-height: 40px; width: 100%; border: 0; border-radius: 10px;
+      background: transparent; color: #5d6570; display: flex; align-items: center;
+      gap: 10px; padding: 0 10px; text-align: left; font-size: 13px;
+    }
+    .nav-btn.primary { background: var(--blue); color: #fff; border-radius: 8px; margin: 2px 0 6px; }
+    .chats { margin-top: 8px; padding-top: 10px; border-top: 1px solid #eceef2; flex: 1; }
+    .chats .label { font-size: 12px; color: var(--muted); padding: 0 8px 6px; }
+    .chat-row { min-height: 34px; border-radius: 8px; padding: 6px 8px; background: #eef2f7; font-size: 12px; }
+    .account { display: flex; align-items: center; gap: 8px; padding: 8px 6px 0; border-top: 1px solid #eceef2; }
+    .avatar { width: 26px; height: 26px; border-radius: 50%; background: var(--blue); color: #fff; display: grid; place-items: center; font-size: 11px; }
+    .account small { display: block; color: var(--muted); font-size: 11px; }
+
+    .thread { min-width: 0; display: flex; flex-direction: column; }
+    .thread-top {
+      height: 52px; display: flex; align-items: center; justify-content: space-between;
+      padding: 0 16px; border-bottom: 1px solid #f0f1f3; font-weight: 600; font-size: 14px;
+    }
+    .open-loc {
+      height: 30px; padding: 0 10px; border-radius: 8px;
+      border: 1px solid var(--line); background: #fff; color: #5d6570; font-size: 12px;
+    }
+    .messages { flex: 1; overflow: auto; padding: 22px 24px 12px; display: flex; flex-direction: column; gap: 14px; }
+    .user-pill { align-self: center; background: var(--bubble); border-radius: 999px; padding: 8px 16px; }
+    .agent-msg { line-height: 1.75; max-width: 640px; }
+    .agent-msg .done { color: var(--muted); font-size: 12px; margin-bottom: 8px; }
+    .ann-card {
+      align-self: flex-start; width: min(420px, 100%);
+      border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff;
+    }
+    .ann-card .cap { padding: 10px 12px 8px; font-size: 13px; line-height: 1.55; }
+    .ann-card .meta {
+      margin: 0; padding: 8px 12px 10px; border-top: 1px solid #f0f1f3;
+      display: grid; grid-template-columns: 52px 1fr; gap: 3px 8px;
+      font-size: 11px; line-height: 1.45;
+    }
+    .ann-card .meta dt { color: #8b919c; }
+    .ann-card .meta dd { margin: 0; color: #4b5563; word-break: break-all; }
+    .composer-area { padding: 0 20px 16px; }
+    .composer-card {
+      border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); padding: 10px 12px 8px;
+    }
+    .composer-card textarea { width: 100%; border: 0; resize: none; height: 40px; outline: none; }
+    .composer-row { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+    .composer-row .grow { flex: 1; }
+    .send { width: 28px; height: 28px; border-radius: 50%; border: 0; background: #111827; color: #fff; }
+
+    /* 右侧 = 现有 Tools / 项目资源架构 */
+    .tools {
+      min-width: 0; min-height: 0; border-left: 1px solid #e7eaee; background: var(--panel);
+      display: grid; grid-template-rows: 58px 38px minmax(0, 1fr);
+    }
+    .tools-head {
+      min-height: 58px; padding: 0 12px 0 16px; background: #fff; border-bottom: 1px solid #e7eaee;
+      display: flex; align-items: center; gap: 8px;
+    }
+    .tools-head .copy { min-width: 0; margin-right: auto; }
+    .tools-head strong { display: block; font-size: 14px; }
+    .tools-head small { color: #8b93a0; font-size: 11px; }
+    .g-nav { display: flex; gap: 4px; }
+    .g-nav button {
+      min-height: 30px; padding: 0 9px; border: 0; border-radius: 7px;
+      background: transparent; color: #626b78; font-size: 12px;
+    }
+    .g-nav button.active { background: #eaf1ff; color: #225fd3; }
+    .g-nav em { font-style: normal; font-size: 10px; }
+    .iconb {
+      width: 30px; height: 30px; border: 0; border-radius: 7px; background: transparent; color: #5d6570;
+    }
+    .iconb.on { background: #eaf1ff; color: #1d4ed8; }
+    .scene-nav {
+      display: flex; gap: 4px; padding: 4px 10px; border-bottom: 1px solid #e7eaee; background: #fff;
+    }
+    .scene-nav button {
+      min-height: 28px; padding: 0 9px; border: 0; border-radius: 7px;
+      background: transparent; color: #626b78; font-size: 12px;
+    }
+    .scene-nav button.active { background: #eef2f7; color: var(--text); font-weight: 600; }
+
+    .page-host { position: relative; overflow: hidden; background: #fff; min-height: 0; }
+    .page-host.annotating { cursor: crosshair; }
+    .hint-row {
+      position: absolute; z-index: 8; top: 8px; left: 50%; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 10px;
+      padding: 6px 12px; border-radius: 999px;
+      background: rgba(24, 31, 42, 0.86); color: #fff; font-size: 11px;
+      pointer-events: none; white-space: nowrap; box-shadow: 0 8px 20px rgba(24,31,42,.18);
+    }
+    .hint-row b { font-weight: 650; }
+    .hint-row i { font-style: normal; color: #c5cbd4; }
+    .mock { height: 100%; display: grid; grid-template-columns: 132px 1fr; }
+    .mock-nav { background: #ecfdf3; border-right: 1px solid #bbf7d0; padding: 12px 8px; }
+    .mock-nav .b { font-size: 11px; color: #047857; font-weight: 700; margin-bottom: 10px; }
+    .mock-nav a { display: block; padding: 6px 8px; border-radius: 6px; font-size: 12px; color: #166534; }
+    .mock-nav a.cur { background: #fff; font-weight: 600; }
+    .mock-page { padding: 16px 18px; overflow: auto; }
+    .mock-page h2 { margin: 0 0 4px; font-size: 18px; }
+    .mock-page .sub { color: var(--muted); font-size: 12px; margin-bottom: 10px; }
+    .note { margin: 0 0 12px; color: #57534e; font-size: 12px; line-height: 1.55; }
+    .add { height: 30px; border: 0; border-radius: 8px; background: #059669; color: #fff; padding: 0 12px; margin-bottom: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border: 1px solid var(--line); padding: 8px 10px; text-align: left; }
+    th { background: #f7f7f8; }
+    td.empty { color: #9ca3af; }
+
+    .hl {
+      position: absolute; pointer-events: none; z-index: 6; display: none;
+      border: 2px solid var(--blue); background: rgb(11 143 232 / 12%);
+    }
+    .hl-tag {
+      position: absolute; left: -2px; top: 0; transform: translateY(-100%);
+      background: var(--blue); color: #fff; font-size: 11px; padding: 2px 7px;
+      border-radius: 4px 4px 4px 0; white-space: nowrap;
+    }
+    .marquee {
+      position: absolute; z-index: 5; display: none; pointer-events: none;
+      border: 1.5px dashed var(--mark); background: rgb(216 134 33 / 12%);
+    }
+    .pin {
+      position: absolute; z-index: 7; width: 20px; height: 20px; border-radius: 50%;
+      background: #e28a22; color: #fff; font-size: 11px; font-weight: 700;
+      display: grid; place-items: center;
+    }
+    .markbox {
+      position: absolute; z-index: 5; pointer-events: none;
+      border: 2px solid var(--mark); background: rgba(216,134,33,.12);
+    }
+
+    .note-card {
+      position: absolute; z-index: 9; width: 276px; display: none;
+      background: #fff; border: 1px solid var(--line); border-radius: 12px;
+      box-shadow: 0 16px 36px rgba(24, 31, 42, 0.18); padding: 10px;
+    }
+    .note-card.show { display: block; }
+    .who { margin-bottom: 8px; }
+    .who b { display: block; font-size: 12px; }
+    .who small { color: var(--muted); font-size: 11px; }
+    .note-card textarea {
+      width: 100%; height: 64px; border: 1px solid var(--line); border-radius: 10px;
+      padding: 8px 10px; resize: none; outline: none;
+    }
+    .row { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+    .row button { height: 28px; padding: 0 10px; border-radius: 7px; border: 1px solid #d9dde3; background: #fff; }
+    .go { background: #111827 !important; color: #fff !important; border-color: #111827 !important; }
+
+    .steps {
+      display: flex; align-items: center; gap: 4px; padding: 0 12px;
+      background: #fff; border-top: 1px solid var(--line); overflow: auto;
+    }
+    .steps button.step {
+      border: 0; background: transparent; color: var(--muted);
+      padding: 8px 10px; border-radius: 8px; white-space: nowrap; font-size: 13px;
+    }
+    .steps button.step.on { background: #f3f4f6; color: var(--text); font-weight: 600; }
+    .steps .sep { color: #d1d5db; }
+  </style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="director">
+    <div class="brand"><img src="../product/assets/brain-logo.jpg" alt="" /></div>
+    <div>
+      <h1>NewBrain 页面标注</h1>
+      <div class="sub">对话先改 · 说不清再点选 · 界面不贴截图</div>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg">
+      <button type="button" id="tabBrief">方案</button>
+      <button type="button" id="tabPlay" class="on">原型</button>
+    </div>
+    <button class="ghost" type="button" id="replay">演示这一遍</button>
+  </header>
+
+  <section class="brief">
+    <div class="brief-inner">
+      <div class="kicker">Tools architecture</div>
+      <h2>按 Cursor / Codex 的方式。<br />人只点、只写，界面不贴截图。</h2>
+      <p class="lead">中间对话是主路径：说得清就直接打字。对不准再点右侧预览。点选后出现的是便签，不是截图。发给 Agent 的是改法加组件身份；截图若需要由系统在后台附上，用户对话里不展示图。</p>
+      <div class="tri">
+        <article class="card"><h3>先对话</h3><p>「把人数改成转化人数」这种能说清的，直接在输入卡发送。</p></article>
+        <article class="card"><h3>说不清再点</h3><p>空状态、间距、对不准时，点页面写一句。不用先开画笔，也不用手截图。</p></article>
+        <article class="card"><h3>对话里是文字</h3><p>看见的是改法和组件身份。截图不进聊天记录。</p></article>
+      </div>
+      <button class="primary" type="button" id="enterPlay">进入原型</button>
+    </div>
+  </section>
+
+  <div class="stage">
+    <section class="nb" id="nb" aria-label="NewBrain">
+      <div class="titlebar">
+        <div class="menus"><span>文件</span><span>编辑</span><span>查看</span><span>窗口</span><span>帮助</span></div>
+        <div class="win-btns"><i></i><i></i><i></i></div>
+      </div>
+      <div class="nb-body">
+        <aside class="sidebar">
+          <div class="scene">软件与自动化 <span>▾</span></div>
+          <button class="nav-btn primary" type="button">+ 新对话</button>
+          <button class="nav-btn" type="button">搜索</button>
+          <button class="nav-btn" type="button">专家市场</button>
+          <button class="nav-btn" type="button">技能</button>
+          <button class="nav-btn" type="button">插件</button>
+          <div class="chats">
+            <div class="label">聊天</div>
+            <div class="chat-row">冲击波转化统计页面调整</div>
+          </div>
+          <div class="account">
+            <div class="avatar">d</div>
+            <div>demo@brain.cn<small>已登录</small></div>
+          </div>
+        </aside>
+
+        <div class="thread">
+          <div class="thread-top">
+            <span>冲击波转化统计页面调整</span>
+            <button class="open-loc" type="button">打开位置 ▾</button>
+          </div>
+          <div class="messages" id="messages"></div>
+          <footer class="composer-area">
+            <div class="composer-card">
+              <textarea id="composer" placeholder="说得清就直接打。对不准再去右侧预览点一下。"></textarea>
+              <div class="composer-row">
+                <span>+</span><span>查找未完成 ▾</span>
+                <span class="grow"></span>
+                <span>Auto ▾</span>
+                <button class="send" type="button" id="composerSend">↑</button>
+              </div>
+            </div>
+          </footer>
+        </div>
+
+        <aside class="tools" aria-label="项目资源">
+          <div class="tools-head">
+            <div class="copy">
+              <strong>项目资源</strong>
+              <small>仅保存在本机</small>
+            </div>
+            <nav class="g-nav" aria-label="通用功能">
+              <button type="button" class="active" id="tabTools">Tools</button>
+              <button type="button" id="tabFiles">文件 <em>0</em></button>
+              <button type="button">产物 <em>0</em></button>
+              <button type="button">任务 <em>0</em></button>
+            </nav>
+            <button class="iconb" id="expand" type="button" title="展开预览">▢</button>
+          </div>
+          <nav class="scene-nav" aria-label="当前工作台功能">
+            <button type="button" class="active">预览</button>
+            <button type="button">终端</button>
+            <button type="button">代码</button>
+          </nav>
+          <div class="page-host annotating" id="host">
+            <div class="hint-row" id="hintRow"><b>也可直接打字</b><i>单击点选</i><i>拖动框选</i></div>
+            <div class="hl" id="hl"><span class="hl-tag" id="hlTag"></span></div>
+            <div class="marquee" id="marquee"></div>
+            <div class="mock">
+              <div class="mock-nav">
+                <div class="b">望京医院</div>
+                <a>首页</a>
+                <a class="cur" data-ann data-component="SideNav" data-tag="a" data-selector="nav a[aria-current=page]" data-file="src/layouts/HospitalNav.tsx" data-stack="AppShell > HospitalNav">冲击波转化统计</a>
+                <a>月年统计</a>
+              </div>
+              <div class="mock-page">
+                <h2 data-ann data-component="PageTitle" data-tag="h2" data-selector=".page h2" data-file="src/pages/conversion/ConversionPage.tsx" data-stack="ConversionPage > PageTitle">冲击波转化统计</h2>
+                <div class="sub">localhost:5173/conversion</div>
+                <p class="note" id="pageNote" data-ann data-component="HintCopy" data-tag="p" data-selector=".page .note" data-file="src/pages/conversion/ConversionPage.tsx" data-stack="ConversionPage > HintCopy">转化人员和治疗人员可以是同一个人，也可以分开记。名单来自用户中文名称和维护列表。</p>
+                <button class="add" type="button" data-ann data-component="AddButton" data-tag="button" data-selector="button.add" data-file="src/pages/conversion/ConversionView.tsx" data-stack="ConversionPage > ConversionView > AddButton">+ 新增</button>
+                <table data-ann data-component="ConversionView" data-tag="table" data-selector="table.conversion" data-file="src/pages/conversion/ConversionView.tsx" data-stack="ConversionPage > ConversionView">
+                  <thead>
+                    <tr>
+                      <th data-ann data-component="ConversionView" data-tag="th" data-selector="thead th:nth-child(1)" data-file="src/pages/conversion/ConversionView.tsx" data-stack="ConversionPage > ConversionView">转化人员</th>
+                      <th data-ann data-component="ConversionView" data-tag="th" data-selector="thead th:nth-child(2)" data-file="src/pages/conversion/ConversionView.tsx" data-stack="ConversionPage > ConversionView">人数</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr>
+                      <td class="empty" colspan="2" id="emptyCell" data-ann data-component="ConversionView" data-tag="td" data-selector="tbody td.empty" data-file="src/pages/conversion/ConversionView.tsx" data-stack="ConversionPage > ConversionView">当天暂无新转化</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="note-card" id="dock">
+              <div class="who">
+                <b id="popTitle">组件</b>
+                <small id="popSel" class="mono"></small>
+              </div>
+              <textarea id="popText" placeholder="描述你想要的修改"></textarea>
+              <div class="row">
+                <button type="button" id="popCancel">取消</button>
+                <button type="button" class="go" id="popSend">发送到对话</button>
+              </div>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  </div>
+  <footer class="steps" id="steps"></footer>
+</div>
+<script>
+const STEPS = [
+  { id: "open", label: "1 打开就能改" },
+  { id: "type", label: "2 直接打字" },
+  { id: "pin", label: "3 说不清再点选" },
+  { id: "send", label: "4 发送到对话" },
+  { id: "expand", label: "5 展开预览" },
+  { id: "done", label: "6 改完回看" }
+];
+const ASK = "把表头「人数」改成「转化人数」";
+const NOTE = "空状态不要只写「暂无」。说清今天没有新转化，并提示可以点「+ 新增」登记。";
+const state = { annotating: true, chats: [], notes: [], current: null, drag: null, playing: false, revised: false, headerRevised: false, expanded: false };
+const host = document.getElementById("host");
+const hl = document.getElementById("hl");
+const marquee = document.getElementById("marquee");
+const messages = document.getElementById("messages");
+const emptyCell = document.getElementById("emptyCell");
+const dock = document.getElementById("dock");
+
+function targetEl() { return document.querySelector("[data-selector='tbody td.empty']") || emptyCell; }
+function info(el) {
+  const cs = getComputedStyle(el);
+  const r = el.getBoundingClientRect();
+  return {
+    component: el.dataset.component || "Unknown",
+    tag: (el.dataset.tag || el.tagName).toLowerCase(),
+    selector: el.dataset.selector || el.tagName.toLowerCase(),
+    className: (el.className || "").toString().trim(),
+    text: (el.innerText || "").trim().slice(0, 200),
+    file: el.dataset.file || "src/pages/conversion/ConversionView.tsx",
+    stack: el.dataset.stack || el.dataset.component || "ConversionView",
+    width: Math.round(r.width),
+    height: Math.round(r.height),
+    styles: {
+      color: cs.color,
+      background: cs.backgroundColor,
+      fontSize: cs.fontSize,
+      fontFamily: (cs.fontFamily || "").split(",")[0].replace(/['"]/g, ""),
+      display: cs.display,
+      position: cs.position
+    }
+  };
+}
+function rectOf(el) {
+  const s = host.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return { left: r.left - s.left, top: r.top - s.top, width: r.width, height: r.height };
+}
+function afterLayout(fn) { requestAnimationFrame(() => setTimeout(fn, 50)); }
+function setView(view) {
+  document.getElementById("app").classList.toggle("briefing", view === "brief");
+  document.getElementById("tabBrief").classList.toggle("on", view === "brief");
+  document.getElementById("tabPlay").classList.toggle("on", view === "play");
+}
+function setExpanded(on) {
+  state.expanded = on;
+  document.getElementById("nb").classList.toggle("expanded", on);
+  document.getElementById("expand").classList.toggle("on", on);
+  document.getElementById("expand").title = on ? "还原布局" : "展开预览";
+}
+function syncTools() {
+  state.annotating = true;
+  host.classList.add("annotating");
+  document.getElementById("hintRow").innerHTML = state.current
+    ? "<b>已选中</b><i>Enter 发送</i><i>Esc 取消</i>"
+    : "<b>也可直接打字</b><i>单击点选</i><i>拖动框选</i>";
+}
+function showHl(el) {
+  const r = rectOf(el);
+  hl.style.display = "block";
+  Object.assign(hl.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+  document.getElementById("hlTag").textContent = el.dataset.component + " · " + el.dataset.tag;
+}
+function placeNote(el) {
+  const r = rectOf(el);
+  const cardW = 276;
+  const cardH = 148;
+  const maxL = Math.max(8, host.clientWidth - cardW - 8);
+  const maxT = Math.max(36, host.clientHeight - cardH - 8);
+  let left = r.left + r.width + 10;
+  if (left > maxL) left = r.left - cardW - 10;
+  left = Math.min(maxL, Math.max(8, left));
+  let top = r.top;
+  if (top < 36) top = r.top + r.height + 8;
+  top = Math.min(maxT, Math.max(36, top));
+  Object.assign(dock.style, { left: left + "px", top: top + "px" });
+}
+function hideSel() {
+  state.current = null;
+  dock.classList.remove("show");
+  marquee.style.display = "none";
+  syncTools();
+}
+function selectEl(el) {
+  if (!el) return;
+  state.current = el;
+  const i = info(el);
+  dock.classList.add("show");
+  document.getElementById("popTitle").textContent = i.component + " · " + i.tag;
+  document.getElementById("popSel").textContent = i.selector;
+  if (!document.getElementById("popText").value) document.getElementById("popText").value = NOTE;
+  showHl(el);
+  placeNote(el);
+  syncTools();
+  document.getElementById("popText").focus();
+}
+function addPin(el, index) {
+  const r = rectOf(el);
+  const pin = document.createElement("div");
+  pin.className = "pin"; pin.textContent = String(index);
+  pin.style.left = (r.left + r.width - 10) + "px";
+  pin.style.top = (r.top - 10) + "px";
+  host.appendChild(pin);
+  const box = document.createElement("div");
+  box.className = "markbox";
+  Object.assign(box.style, { left: r.left + "px", top: r.top + "px", width: r.width + "px", height: r.height + "px" });
+  host.appendChild(box);
+}
+function sendChat(text) {
+  const note = (text || "").trim();
+  if (!note) return;
+  if (!state.chats.includes(note)) state.chats.push(note);
+  document.getElementById("composer").value = "";
+  state.headerRevised = true;
+  applyRevision(state.revised);
+  renderThread();
+  if (state.step === "open") setStep("type", { fromUser: false });
+}
+function sendNote() {
+  const el = state.current; if (!el) return;
+  const note = document.getElementById("popText").value.trim(); if (!note) return;
+  const i = info(el);
+  const n = state.notes.length + 1;
+  state.notes.push({ n, el, note, i });
+  addPin(el, n);
+  document.getElementById("popText").value = "";
+  hideSel();
+  renderThread();
+  if (state.step === "pin") setStep("send", { fromUser: false });
+}
+function renderThread() {
+  messages.innerHTML = "";
+  if (!state.chats.length && !state.notes.length) {
+    const first = document.createElement("div"); first.className = "agent-msg";
+    first.innerHTML = '<div class="done">已处理 规则</div>';
+    first.appendChild(document.createTextNode("预览开在右侧 Tools。说得清就在下面打字。对不准再点页面写一句，对话里只出现改法和组件，不贴图。"));
+    messages.appendChild(first);
+  }
+  state.chats.forEach((text) => {
+    const pill = document.createElement("div"); pill.className = "user-pill"; pill.textContent = text;
+    messages.appendChild(pill);
+    const reply = document.createElement("div"); reply.className = "agent-msg";
+    reply.innerHTML = '<div class="done">已处理</div>';
+    reply.appendChild(document.createTextNode("表头能说清，我直接改。空状态如果还对不准，去右侧预览点那一格写一句。"));
+    messages.appendChild(reply);
+  });
+  state.notes.forEach((item) => {
+    const i = item.i;
+    const card = document.createElement("article"); card.className = "ann-card";
+    const cap = document.createElement("div"); cap.className = "cap"; cap.textContent = item.note;
+    const meta = document.createElement("dl"); meta.className = "meta";
+    const rows = [
+      ["组件", i.component + " · " + i.tag],
+      ["选择器", i.selector],
+      ["组件栈", i.stack],
+      ["样式", i.styles.fontSize + " · " + i.styles.display + " · " + i.styles.color],
+      ["源码", i.file]
+    ];
+    rows.forEach(([k, v]) => {
+      const dt = document.createElement("dt"); dt.textContent = k;
+      const dd = document.createElement("dd"); dd.textContent = v;
+      if (k === "选择器" || k === "源码") dd.className = "mono";
+      meta.append(dt, dd);
+    });
+    card.append(cap, meta); messages.appendChild(card);
+    const reply = document.createElement("div"); reply.className = "agent-msg";
+    if (state.revised) {
+      reply.innerHTML = '<div class="done">已处理</div>';
+      reply.appendChild(document.createTextNode("已按组件栈改 " + i.file + "。右侧 Tools 预览热更新可回看。"));
+    } else {
+      reply.textContent = "用组件栈对上 " + i.file + "，按「" + i.text.slice(0, 16) + "」这一处改源码。";
+    }
+    messages.appendChild(reply);
+  });
+  messages.scrollTop = messages.scrollHeight;
+}
+function applyRevision(on) {
+  state.revised = on;
+  const th = document.querySelector("th:nth-child(2)");
+  if (th) th.textContent = (on || state.headerRevised) ? "转化人数" : "人数";
+  emptyCell.textContent = on ? "当天暂无新转化。可点「+ 新增」登记转化人员。" : "当天暂无新转化";
+  emptyCell.style.color = on ? "#3f3f46" : "";
+  document.getElementById("pageNote").textContent = on
+    ? "转化人员与治疗人员可同可分。空表表示今日尚未登记，不是系统无数据。"
+    : "转化人员和治疗人员可以是同一个人，也可以分开记。名单来自用户中文名称和维护列表。";
+}
+function clearMarks() {
+  host.querySelectorAll(".pin,.markbox").forEach((n) => n.remove());
+  state.notes = [];
+  state.chats = [];
+  state.headerRevised = false;
+}
+function setStep(id, opts = {}) {
+  state.step = id;
+  if (opts.fromUser !== false) state.playing = false;
+  [...document.querySelectorAll(".steps .step")].forEach((btn) => btn.classList.toggle("on", btn.dataset.id === id));
+  syncTools();
+  if (id === "open") { setExpanded(false); hideSel(); clearMarks(); applyRevision(false); hl.style.display = "none"; }
+  if (id === "type") {
+    setExpanded(false); hideSel(); applyRevision(false);
+    if (!state.chats.length) sendChat(ASK);
+    hl.style.display = "none";
+  }
+  if (id === "pin") { setExpanded(false); afterLayout(() => selectEl(targetEl())); }
+  if (id === "send") {
+    if (!state.notes.length) { selectEl(targetEl()); sendNote(); return; }
+    hideSel();
+  }
+  if (id === "expand") {
+    setExpanded(true);
+    afterLayout(() => { if (state.notes.length) showHl(targetEl()); else selectEl(targetEl()); });
+  }
+  if (id === "done") {
+    setExpanded(true); hideSel();
+    if (!state.chats.length) sendChat(ASK);
+    if (!state.notes.length) { selectEl(targetEl()); sendNote(); }
+    applyRevision(true);
+  }
+  renderThread();
+}
+function renderSteps() {
+  const bar = document.getElementById("steps"); bar.innerHTML = "";
+  STEPS.forEach((step, i) => {
+    if (i) { const sep = document.createElement("span"); sep.className = "sep"; sep.textContent = "·"; bar.appendChild(sep); }
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "step";
+    btn.dataset.id = step.id; btn.textContent = step.label; btn.onclick = () => setStep(step.id);
+    bar.appendChild(btn);
+  });
+}
+async function replay() {
+  setView("play"); state.playing = true; clearMarks(); applyRevision(false);
+  for (const step of STEPS) {
+    if (!state.playing) return;
+    setStep(step.id, { fromUser: false });
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+  state.playing = false;
+}
+
+document.getElementById("tabBrief").onclick = () => setView("brief");
+document.getElementById("tabPlay").onclick = () => setView("play");
+document.getElementById("enterPlay").onclick = () => { setView("play"); setStep("type"); };
+document.getElementById("replay").onclick = replay;
+document.getElementById("composerSend").onclick = () => sendChat(document.getElementById("composer").value);
+document.getElementById("composer").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendChat(e.target.value); }
+});
+document.getElementById("expand").onclick = () => {
+  setExpanded(!state.expanded);
+  afterLayout(() => { if (state.current) { showHl(state.current); placeNote(state.current); } });
+};
+dock.addEventListener("mousedown", (e) => e.stopPropagation());
+document.getElementById("popCancel").onclick = hideSel;
+document.getElementById("popSend").onclick = sendNote;
+document.getElementById("popText").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendNote(); }
+});
+host.addEventListener("mousemove", (e) => {
+  if (state.drag) return;
+  if (e.target.closest(".note-card")) return;
+  const el = e.target.closest("[data-ann]");
+  if (el) showHl(el); else if (!state.current) hl.style.display = "none";
+});
+host.addEventListener("mousedown", (e) => {
+  if (e.button) return;
+  if (e.target.closest(".note-card")) return;
+  const s = host.getBoundingClientRect();
+  state.drag = { x: e.clientX - s.left, y: e.clientY - s.top, moved: false };
+});
+window.addEventListener("mousemove", (e) => {
+  if (!state.drag) return;
+  const s = host.getBoundingClientRect();
+  const x = e.clientX - s.left, y = e.clientY - s.top;
+  if (Math.abs(x - state.drag.x) > 6 || Math.abs(y - state.drag.y) > 6) state.drag.moved = true;
+  if (!state.drag.moved) return;
+  marquee.style.display = "block";
+  Object.assign(marquee.style, {
+    left: Math.min(state.drag.x, x) + "px", top: Math.min(state.drag.y, y) + "px",
+    width: Math.abs(x - state.drag.x) + "px", height: Math.abs(y - state.drag.y) + "px"
+  });
+});
+window.addEventListener("mouseup", (e) => {
+  if (!state.drag) return;
+  const moved = state.drag.moved;
+  state.drag = null;
+  if (e.target.closest(".note-card")) { marquee.style.display = "none"; return; }
+  marquee.style.display = "none";
+  const el = e.target.closest("[data-ann]") || (moved ? document.querySelector("table") : null);
+  if (el) selectEl(el);
+});
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") hideSel();
+});
+
+renderSteps();
+setStep("open");
+</script>
+</body>
+</html>

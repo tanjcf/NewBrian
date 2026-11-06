@@ -52,6 +52,37 @@ test("workspace.grep finds content with glob filter and ignores node_modules", a
   }
 });
 
+test("workspace.glob and workspace.grep can search absolute roots outside the workspace", async () => {
+  const workspace = mkdtempSync(join(tmpdir(), "newbrain-ws-"));
+  const outside = mkdtempSync(join(tmpdir(), "newbrain-outside-search-"));
+  try {
+    mkdirSync(join(outside, "doc"), { recursive: true });
+    writeFileSync(join(outside, "doc", "README.md"), "# pet overview\nheartbeat\n", "utf8");
+    writeFileSync(join(workspace, "inside.txt"), "inside only\n", "utf8");
+
+    const globbed = await globWorkspaceFiles(workspace, {
+      pattern: "**/*.md",
+      searchPath: outside
+    });
+    assert.equal(globbed.outsideWorkspace, true);
+    assert.equal(globbed.paths.length, 1);
+    assert.match(globbed.paths[0].replace(/\\/g, "/"), /doc\/README\.md$/);
+
+    const grepped = await grepWorkspaceFiles(workspace, {
+      pattern: "heartbeat",
+      literal: true,
+      searchPath: outside,
+      glob: "*.md"
+    });
+    assert.equal(grepped.outsideWorkspace, true);
+    assert.equal(grepped.matches.length, 1);
+    assert.match(grepped.matches[0].preview, /heartbeat/);
+  } finally {
+    rmSync(workspace, { recursive: true, force: true });
+    rmSync(outside, { recursive: true, force: true });
+  }
+});
+
 test("registry exposes workspace.glob and workspace.grep tools", async () => {
   const root = mkdtempSync(join(tmpdir(), "newbrain-tools-glob-"));
   try {

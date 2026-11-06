@@ -62,6 +62,8 @@ export class LocalAgentRuntime {
   startAgentLoop(messages: AgentLoopMessage[], options?: {
     permissionMode?: "full" | "approval" | "agent";
     maxSteps?: number;
+    allowedToolNames?: string[];
+    sceneKey?: string;
     onEvent?: (event: { type: string; payload: any }) => void;
   }): AgentLoopSnapshot;
   advanceAgentLoop(callModel: AgentModelCallback): Promise<AgentLoopSnapshot>;

@@ -136,6 +136,16 @@ test("a stale send-now request continues as the next turn without restarting the
   assert.match(sendSource, /guideModelRequest\(\{ requestId, message, attachments, delivery: "steer" \}\)/);
 });
 
+test("composer textarea grows with content up to min(52vh, 640px)", () => {
+  assert.match(styles, /--composer-textarea-max-height:\s*min\(52vh,\s*640px\);/);
+  assert.match(workspaceSource, /composerTextareaMaxHeight\(window\.innerHeight\)/);
+  assert.match(workspaceSource, /nextComposerTextareaAutoHeight/);
+  assert.match(
+    styles,
+    /\.composer-card\.composer-card--manual-height > textarea[\s\S]*?max-height:\s*var\(--composer-textarea-max-height\)\s*!important;[\s\S]*?overflow-y:\s*auto;/
+  );
+});
+
 test("queued items render as a list with send-now, edit and remove actions", () => {
   assert.match(workspaceSource, /className="composer-queue-list"/);
   assert.match(workspaceSource, /aria-label="立即发送"[\s\S]*?sendQueuedComposerItemNow\(item\)/);
@@ -327,4 +337,22 @@ test("sidebar account footer keeps update and settings buttons visible", () => {
     styles,
     /\.sidebar-account-actions\s*\{[^}]*flex-shrink:\s*0;/s
   );
+});
+
+test("expanded Tools keeps the chat composer toolbar on one unclipped row", () => {
+  assert.match(styles, /\.composer-modern-controls\s*\{[^}]*flex-wrap:\s*nowrap;/s);
+  assert.match(
+    styles,
+    /\.workspace-frame:has\(> \.brain-resource-panel\.center\)[\s\S]*?grid-template-columns:\s*minmax\(400px, 0\.48fr\) minmax\(0, 1fr\)/s
+  );
+  assert.match(
+    styles,
+    /\.workspace-frame:has\(> \.brain-resource-panel\.center\) \.composer-area:not\(\.new-chat-composer\)\s*\{[^}]*padding:\s*0 16px 18px;/s
+  );
+  assert.match(
+    styles,
+    /\.workspace-frame:has\(> \.brain-resource-panel\.center\) \.composer-tools \.send-btn\s*\{[^}]*flex:\s*0 0 auto;/s
+  );
+  assert.match(styles, /\.task-column > \.composer-area,\s*\.brain-chat-composer-slot\s*\{[^}]*min-width:\s*0;[^}]*max-width:\s*100%;/s);
+  assert.match(styles, /\.task-column\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
 });

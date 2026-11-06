@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node src/index.js",
     "build": "echo \"agentd build will move to Rust in phase 2\"",
-    "check": "node --check src/runtime.js && node --check src/tool-registry.js && node --check src/skill-registry.js && node --check src/agent-loop.js && node --check src/multi-agent-orchestrator.js && node --check src/policy-engine.js && node --check src/memory-index.js",
+    "check": "node --check src/runtime.js && node --check src/tool-registry.js && node --check src/skill-registry.js && node --check src/agent-loop.js && node --check src/capability-budget.js && node --check src/capability-budget-tool-surface.js && node --check src/multi-agent-orchestrator.js && node --check src/policy-engine.js && node --check src/memory-index.js",
     "test": "node --test src/*.test.js"
   },
   "dependencies": {

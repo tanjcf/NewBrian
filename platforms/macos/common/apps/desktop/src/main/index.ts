@@ -49,8 +49,10 @@ import {
   readExpertRegistry,
   resolveSummonedExpert as resolveSummonedExpertCore,
   setExpertEnabled,
+  setSkillHubDesktopClient,
   summonExpertToThread as summonExpertToThreadCore
 } from "./expert-marketplace.js";
+import { defaultSkillHubOrigin, SkillHubDesktopClient } from "./skillhub-desktop-client.js";
 import { registerExpertMarketplaceIpcHandlers } from "./expert-marketplace-ipc.js";
 import { ExpertCollaboration, expertProjectScope } from "./expert-collaboration.js";
 import { isExpertAvailableInWorkspace } from "../shared/expert-workspace-policy.js";
@@ -81,6 +83,7 @@ import { registerLearningIpcHandlers } from "./learning-ipc.js";
 import { ModelChatService } from "./model-chat-service.js";
 import { createLocalRuntime } from "../../../agentd/src/runtime.js";
 import { applyLoginItemSettings } from "./login-item-settings.js";
+import { allocateBlankProjectPath, normalizeProjectDirectory, projectPathsEqual, suggestProjectDirectory } from "./project-directory.js";
 import { deliverStartupDailyBriefing, setDailyBriefingChatHost } from "./daily-briefing-delivery.js";
 import { CodexStorage } from "./codex-storage.js";
 import { resolveElectronAppVersion } from "./resolve-app-version.js";
@@ -99,6 +102,7 @@ import { registerDataImportIpc } from "./data-import-ipc.js";
 import { resolveAutoMediaReferenceImage } from "./auto-media-agent-tools.js";
 import { executeMediaGenerationTurn } from "./media-generation-turn.js";
 import { executeWithMediaAuthenticationRetry } from "./media-auth-retry.js";
+import { assertModelAllowsChatCompletions } from "./document-specialty-turn.js";
 import { finalizeSceneVideoShot } from "./brain-scene-media-generation.js";
 import { resolveSceneMediaModel } from "./resolve-scene-media-model.js";
 import { brainVideoCanvasSize } from "@codex-forge/protocol/brain-video-runtime";
@@ -131,6 +135,7 @@ import {
   extractChatEnvelopeFromSse,
   extractResponsesEnvelope,
   extractResponsesEnvelopeFromSse,
+  sseTerminalFailureMessage,
   formatModelGatewayError,
   formatModelNetworkError,
   formatToolDefinitions
@@ -262,6 +267,12 @@ import { applyBrowserDownloadItemPolicy } from "./browser-download-session.js";
 import { attachBrowserCdpIfAllowed, resolveBrowserCdpAccess } from "./browser-cdp-access.js";
 import { probeBrowserSiteTools } from "./browser-site-tools.js";
 import { BrowserPreviewService, normalizeBrowserPreviewUrl } from "./browser-preview-service.js";
+import {
+  BrowserDockedPreviewService,
+  forwardBrowserPageMark,
+  forwardBrowserPreviewNavigated,
+  resolveBrowserPageMarkPreloadPath
+} from "./browser-docked-preview.js";
 
 const appDirectory = dirname(fileURLToPath(import.meta.url));
 const documentWorkerProcess = new DocumentWorkerProcess({
@@ -520,6 +531,12 @@ const desktopWebSearchClient = new DesktopWebSearchClient({
     accessToken,
     device: collectDesktopDeviceFingerprint()
   })
+});
+setSkillHubDesktopClient(new SkillHubDesktopClient({
+  readOrigin: async () => defaultSkillHubOrigin(),
+  readAccessToken: async () => (await readDesktopAuthState())?.access_token?.trim() || ""
+}), {
+  cacheDir: () => join(app.getPath("userData"), "skillhub-cache")
 });
 const opsMarketDataUrl = resolveBrainMarketDataUrl();
 const quantSimulationService = new QuantSimulationService(
@@ -809,12 +826,20 @@ function attachShellProcess(child: ShellChildProcess) {
   ]);
 
   child.stdout.on("data", (chunk) => {
-    pushTerminalLines(String(chunk));
+    const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    pushTerminalLines(text);
+    if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+      mainWindowRef.webContents.send("phase1:terminal-data", { chunk: text });
+    }
     emitTerminalSnapshot();
   });
 
   child.stderr.on("data", (chunk) => {
-    pushTerminalLines(String(chunk));
+    const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
+    pushTerminalLines(text);
+    if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+      mainWindowRef.webContents.send("phase1:terminal-data", { chunk: text });
+    }
     emitTerminalSnapshot();
   });
 
@@ -1978,37 +2003,51 @@ async function refreshDesktopTokens(persisted: PersistedDesktopAuthState, device
   return { response, payload };
 }
 
+let desktopAccessTokenRefreshInFlight: Promise<string> | null = null;
+
 async function refreshDesktopAccessTokenForGateway(): Promise<string> {
-  const persisted = await readDesktopAuthState();
-  if (!persisted?.refresh_token) return "";
-  const refreshed = await refreshDesktopTokens(persisted, collectDesktopDeviceFingerprint());
-  const payload = refreshed?.payload as Record<string, unknown> | null;
-  if (!refreshed?.response.ok || !payload || payload.ok !== true) return "";
-  const tokens = payload.data && typeof payload.data === "object"
-    ? (payload.data as { tokens?: { access_token?: string; refresh_token?: string } }).tokens
-    : undefined;
-  const accessToken =
-    typeof payload.accessToken === "string" && payload.accessToken
-      ? payload.accessToken
-      : typeof tokens?.access_token === "string"
-        ? tokens.access_token
-        : "";
-  if (!accessToken) return "";
-  const refreshToken =
-    typeof payload.sessionToken === "string" && payload.sessionToken
-      ? payload.sessionToken
-      : typeof tokens?.refresh_token === "string"
-        ? tokens.refresh_token
-        : persisted.refresh_token;
-  await writeDesktopAuthState({
-    ...persisted,
-    access_token: accessToken,
-    refresh_token: refreshToken,
-    expires: typeof payload.expires === "string" ? payload.expires : persisted.expires,
-    last_synced_at: nowIso()
+  if (desktopAccessTokenRefreshInFlight) {
+    return desktopAccessTokenRefreshInFlight;
+  }
+  desktopAccessTokenRefreshInFlight = (async () => {
+    const persisted = await readDesktopAuthState();
+    if (!persisted?.refresh_token) return "";
+    const refreshed = await refreshDesktopTokens(persisted, collectDesktopDeviceFingerprint());
+    const payload = refreshed?.payload as Record<string, unknown> | null;
+    if (!refreshed?.response.ok || !payload || payload.ok !== true) {
+      const latest = (await readDesktopAuthState())?.access_token?.trim() || "";
+      if (latest && latest !== persisted.access_token?.trim()) return latest;
+      return "";
+    }
+    const tokens = payload.data && typeof payload.data === "object"
+      ? (payload.data as { tokens?: { access_token?: string; refresh_token?: string } }).tokens
+      : undefined;
+    const accessToken =
+      typeof payload.accessToken === "string" && payload.accessToken
+        ? payload.accessToken
+        : typeof tokens?.access_token === "string"
+          ? tokens.access_token
+          : "";
+    if (!accessToken) return "";
+    const refreshToken =
+      typeof payload.sessionToken === "string" && payload.sessionToken
+        ? payload.sessionToken
+        : typeof tokens?.refresh_token === "string"
+          ? tokens.refresh_token
+          : persisted.refresh_token;
+    await writeDesktopAuthState({
+      ...persisted,
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires: typeof payload.expires === "string" ? payload.expires : persisted.expires,
+      last_synced_at: nowIso()
+    });
+    await writePersistedDesktopDeviceFingerprint(collectDesktopDeviceFingerprint()).catch(() => undefined);
+    return accessToken;
+  })().finally(() => {
+    desktopAccessTokenRefreshInFlight = null;
   });
-  await writePersistedDesktopDeviceFingerprint(collectDesktopDeviceFingerprint()).catch(() => undefined);
-  return accessToken;
+  return desktopAccessTokenRefreshInFlight;
 }
 
 async function resolveDesktopAuthStatus(): Promise<DesktopAuthStatus> {
@@ -2493,6 +2532,9 @@ interface DesktopPreferences {
     rootDir: string;
   };
   browser: BrowserUsePreferences;
+  projects: {
+    defaultDirectory: string;
+  };
   launchAtLogin: boolean;
   shortcuts: Record<string, string>;
 }
@@ -3183,6 +3225,9 @@ const defaultDesktopPreferences: DesktopPreferences = {
     preserveTabs: true,
     highResScreenshots: false,
     previewUrl: "http://127.0.0.1:3000"
+  },
+  projects: {
+    defaultDirectory: ""
   },
   launchAtLogin: true,
   shortcuts: {}
@@ -3893,6 +3938,9 @@ function normalizeDesktopPreferences(input?: Partial<DesktopPreferences>): Deskt
       rootDir: normalizeWorktreeRootDir(input?.worktree?.rootDir)
     },
     browser: normalizeBrowserUsePreferencesPartial(input?.browser, defaultDesktopPreferences.browser),
+    projects: {
+      defaultDirectory: normalizeProjectDirectory(input?.projects?.defaultDirectory)
+    },
     launchAtLogin:
       typeof input?.launchAtLogin === "boolean"
         ? input.launchAtLogin
@@ -5554,11 +5602,40 @@ async function addFeatureItem(kind: ManagedFeatureKind, input: FeatureItemInput)
     });
   }
 
-  const nextAutomation = createAutomationSpec(input, {
-    makeId: () => makeId("automation"),
-    activeWorkspaceId,
-    activeThreadId
+  let nextAutomation = createAutomationSpec(input, {
+    makeId: () => makeId("automation")
   });
+  if (!String(nextAutomation.workspaceId || "").trim() || !String(nextAutomation.threadId || "").trim()) {
+    const catalog = await readWorkspaceCatalog();
+    const preferredWorkspaceId = String(input.workspaceId || "").trim();
+    const workspace =
+      catalog.workspaces.find((item) => item.id === INTERNAL_CHAT_WORKSPACE_ID)
+      ?? catalog.workspaces.find((item) => item.id === preferredWorkspaceId)
+      ?? catalog.workspaces[0];
+    if (!workspace) {
+      throw new Error("无法为自动化创建专用对话：没有可用工作区。");
+    }
+    const title = String(nextAutomation.title || "自动化任务").trim().slice(0, 36) || "自动化任务";
+    const before = new Set(workspace.threads.map((item) => item.id));
+    const created = await addWorkspaceThread({
+      workspaceId: workspace.id,
+      title,
+      summary: "自动化任务专用对话；定时执行只写入此对话。",
+      scope: "chat",
+      ...(workspace.brainWorkspaceKey ? { brainWorkspaceKey: workspace.brainWorkspaceKey } : {})
+    });
+    const thread = created.workspaces
+      .find((item) => item.id === workspace.id)
+      ?.threads.find((item) => !before.has(item.id));
+    if (!thread?.id) {
+      throw new Error("无法为自动化创建专用对话。");
+    }
+    nextAutomation = {
+      ...nextAutomation,
+      workspaceId: workspace.id,
+      threadId: thread.id
+    };
+  }
 
   return writeFeatureConfig({
     ...config,
@@ -8067,19 +8144,20 @@ async function mergeDelegatedAgentResults(input: {
 }
 
 async function createBlankWorkspace(input: { name: string; brainWorkspaceKey?: string }) {
-  const name = input.name.trim();
-  const folderName = name
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
-    .replace(/[. ]+$/g, "")
-    .trim();
-
-  if (!folderName) {
-    throw new Error("Project name is required.");
-  }
-
-  const projectPath = join(workspaceStateRoot, "projects", folderName);
+  const config = await readRootConfig();
+  const catalog = await readWorkspaceCatalog();
+  const projectPath = allocateBlankProjectPath({
+    parentDirectory: config.preferences.projects?.defaultDirectory || "",
+    name: input.name,
+    reservedPaths: catalog.workspaces.map((workspace) => workspace.path),
+    exists: existsSync
+  });
   await fs.mkdir(projectPath, { recursive: true });
-  return addWorkspace({ name, path: projectPath, brainWorkspaceKey: input.brainWorkspaceKey });
+  const nextCatalog = await addWorkspace({ name: input.name.trim(), path: projectPath, brainWorkspaceKey: input.brainWorkspaceKey });
+  if (nextCatalog.workspaces.some((workspace) => projectPathsEqual(workspace.path, projectPath))) {
+    return nextCatalog;
+  }
+  throw new Error("Unable to create a unique project folder.");
 }
 
 async function renameWorkspace(input: { workspaceId: string; name: string }) {
@@ -8438,10 +8516,16 @@ async function switchWorkspaceBranch(input: { workspaceId: string; branch: strin
   return getWorkspaceBranches(input.workspaceId);
 }
 
-async function selectWorkspaceFolder() {
+async function selectWorkspaceFolder(input?: { defaultPath?: string; title?: string }) {
+  const requested = normalizeProjectDirectory(input?.defaultPath || "");
+  let defaultPath = requested;
+  if (!defaultPath) {
+    const catalog = await readWorkspaceCatalog();
+    defaultPath = suggestProjectDirectory(catalog.workspaces.map((workspace) => workspace.path)) || dirname(workspacePath);
+  }
   const options = {
-    title: "Select Project Root",
-    defaultPath: dirname(workspacePath),
+    title: input?.title?.trim() || "选择项目目录",
+    defaultPath,
     properties: ["openDirectory", "createDirectory"] as Array<"openDirectory" | "createDirectory">
   };
   const result = mainWindowRef
@@ -9954,6 +10038,7 @@ async function callModelApi(input: {
   if (!model) {
     throw new Error("Model name is required.");
   }
+  assertModelAllowsChatCompletions(model);
 
   const apiUrl = buildApiEndpoint(baseUrl, input.wireApi);
   await appendDesktopDebugLog(
@@ -10203,6 +10288,10 @@ async function callModelApi(input: {
     : input.wireApi === "responses"
       ? extractResponsesEnvelope(parsed)
       : extractChatEnvelope(parsed);
+  const sseFailure = isEventStreamResponse ? sseTerminalFailureMessage(rawText) : "";
+  if (sseFailure && !envelope.content && !envelope.toolCalls.length) {
+    throw new Error(sseFailure);
+  }
 
   if (!envelope.content && !envelope.toolCalls.length) {
     throw new Error("Model response did not include assistant content or tool calls.");
@@ -11494,6 +11583,8 @@ function registerIpc() {
     return getTerminalSnapshot();
   });
 
+  ipcMain.handle("phase1:resize-terminal-session", async () => getTerminalSnapshot());
+
   ipcMain.handle("phase1:restart-terminal-session", async () => {
     if (terminalSession.process && terminalSession.isRunning) {
       terminalSession.process.kill();
@@ -12324,6 +12415,13 @@ function registerIpc() {
       await shell.openExternal(url);
     }
   });
+  const browserDockedPreviewService = new BrowserDockedPreviewService({
+    getMainWindow: () => mainWindowRef,
+    getPreloadPath: () => resolveBrowserPageMarkPreloadPath(appDirectory),
+    getPreferences: getActiveDesktopPreferences,
+    onPageMark: (mark) => forwardBrowserPageMark(mainWindowRef, mark),
+    onNavigated: (payload) => forwardBrowserPreviewNavigated(mainWindowRef, payload)
+  });
   registerBrowserIpcHandlers({
     openPreview: (url) => browserPreviewService.open(url),
     closePreview: () => browserPreviewService.close(),
@@ -12376,7 +12474,13 @@ function registerIpc() {
         siteToolsEnabled: preferences.browser.siteToolsEnabled !== false,
         pageUrl
       });
-    }
+    },
+    dockPreview: (input) => browserDockedPreviewService.dock(input),
+    setPreviewBounds: (bounds) => browserDockedPreviewService.setBounds(bounds),
+    hideDockedPreview: () => browserDockedPreviewService.hide(),
+    goBackPreview: () => browserDockedPreviewService.goBack(),
+    goForwardPreview: () => browserDockedPreviewService.goForward(),
+    reloadPreview: () => browserDockedPreviewService.reload()
   });
 
   ipcMain.handle("phase1:save-mcp-servers", async (_event, servers: McpServerConfig[]) => {
@@ -12565,14 +12669,19 @@ function registerIpc() {
     return catalog.workspaces;
   });
 
-  ipcMain.handle("phase1:select-workspace-folder", async () => {
-    return selectWorkspaceFolder();
+  ipcMain.handle("phase1:select-workspace-folder", async (_event, input: unknown) => {
+    const record = input && typeof input === "object" ? input as { defaultPath?: unknown; title?: unknown } : {};
+    return selectWorkspaceFolder({
+      defaultPath: typeof record.defaultPath === "string" ? record.defaultPath : "",
+      title: typeof record.title === "string" ? record.title : ""
+    });
   });
 
   registerComposerIpcHandlers({
     selectAttachments: () => composerAttachmentService.select(),
     openAttachment: (input) => composerAttachmentService.open(input),
-    saveClipboardFile: (input) => composerAttachmentService.saveClipboard(input)
+    saveClipboardFile: (input) => composerAttachmentService.saveClipboard(input),
+    userDataPath: () => app.getPath("userData")
   });
 
   ipcMain.handle("phase1:import-composer-attachments", async (_event, input: { paths: string[] }) => {

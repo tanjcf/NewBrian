@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <title>接芯芯回家</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Ma+Shan+Zheng&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Serif+SC:wght@600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./hatch.css">
+  </head>
+  <body>
+    <div class="atmosphere" aria-hidden="true">
+      <i class="mist mist-a"></i>
+      <i class="mist mist-b"></i>
+      <i class="grain"></i>
+    </div>
+
+    <main class="hatch-shell">
+      <header class="hatch-head">
+        <p class="brand-kicker">芯芯 · 桌边同伴</p>
+        <h1>接一只芯芯回家</h1>
+        <p class="lead">先给它取个名字，再把鼠标移上去：哥哥特朗普式挥手，妹妹芭蕾转圈。</p>
+      </header>
+
+      <label class="name-field" for="pet-name-input">
+        <span class="name-label">名字</span>
+        <input id="pet-name-input" maxlength="8" value="芯芯" autocomplete="off" spellcheck="false">
+      </label>
+
+      <p class="hatch-status" id="hatch-status" role="status"></p>
+      <div class="pair" role="group" aria-label="选择芯芯">
+        <button class="egg boy" type="button" data-gender="boy" data-greet="cool">
+          <div class="who">
+            <span class="role">男宝 · 哥哥</span>
+            <span class="egg-name">石青蛋</span>
+          </div>
+          <div class="stage">
+            <div class="bubble" aria-hidden="true">……嗯。跟你打个招呼。</div>
+            <div class="actor">
+              <img class="sprite" alt="男宝芯芯" src="../assets/boy-idle.png?v=greet4" data-role="sprite">
+            </div>
+          </div>
+          <p class="hint">耳尖一点，额心墨斑<br>围着石青围巾，话少，会把座位留给你</p>
+        </button>
+
+        <button class="egg girl" type="button" data-gender="girl" data-greet="play">
+          <div class="who">
+            <span class="role">女宝 · 妹妹</span>
+            <span class="egg-name">朱砂蛋</span>
+          </div>
+          <div class="stage">
+            <div class="bubble" aria-hidden="true">呀！芭蕾转圈～</div>
+            <div class="sparkles" aria-hidden="true"><i></i><i></i><i></i></div>
+            <div class="actor">
+              <img class="sprite" alt="女宝芯芯" src="../assets/girl-idle.png?v=greet4" data-role="sprite">
+            </div>
+          </div>
+          <p class="hint">耳圆一点，耳尖朱红<br>围着粉红色围巾</p>
+        </button>
+      </div>
+    </main>
+
+    <script src="./hatch.js"></script>
+  </body>
+</html>

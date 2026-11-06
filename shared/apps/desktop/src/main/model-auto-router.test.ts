@@ -26,7 +26,13 @@ const {
   isImageGenerationCapableModel,
   isMusicCapableModel,
   is3dCapableModel,
+  isDocConvertCapableModel,
+  isOcrCapableModel,
+  filterComposerMenuModels,
+  isComposerMenuSelectableModel,
   isSpecializedNonChatModel,
+  isWebSearchSpecialtyModel,
+  projectComposerVisibleModelSelection,
   looksLikeImageGenerationRequest,
   looksLikeMediaCapabilityQuestion,
   looksLikeMusicGenerationRequest,
@@ -185,7 +191,7 @@ test("C1 Auto greetings are handled by main-agent direct path", () => {
   assert.equal(decision.degraded, false);
 });
 
-test("C1c Auto code tasks prefer light orchestrator model with delegate-first routing", () => {
+test("C1c Auto code tasks prefer quality models on the main loop", () => {
   const decision = resolveModelAutoDecision({
     requestedModel: MODEL_AUTO_ID,
     availableModels,
@@ -200,9 +206,10 @@ test("C1c Auto code tasks prefer light orchestrator model with delegate-first ro
   });
 
   assert.equal(decision.task_class, "code");
-  assert.equal(decision.model.selected, "deepseek-v4-flash");
-  assert.ok(decision.model.reason_codes.includes("auto_orchestrator_delegate_first"));
-  assert.ok(decision.model.reason_codes.includes("prefer_flash_for_orchestrator"));
+  assert.ok(["deepseek-v4-pro", "frontier-strong"].includes(decision.model.selected));
+  assert.equal(decision.model.reason_codes.includes("auto_orchestrator_delegate_first"), false);
+  assert.equal(decision.model.reason_codes.includes("prefer_flash_for_orchestrator"), false);
+  assert.ok(decision.model.reason_codes.includes("prefer_pro_for_heavy_task"));
   assert.equal(decision.orchestrator?.handled_by, "router");
 });
 
@@ -621,6 +628,19 @@ test("advanceAutoModelFallback walks the chain", () => {
   assert.deepEqual(first, { model: "b", fallback_index: 1 });
 });
 
+test("advanceAutoModelFallback skips OCR specialty hops", () => {
+  const advanced = advanceAutoModelFallback({
+    selected: "deepseek-v4-flash",
+    fallback_chain: ["brain-OCR", "deepseek-v4-pro"],
+    fallback_index: 0
+  });
+  assert.deepEqual(advanced, { model: "deepseek-v4-pro", fallback_index: 2 });
+  assert.equal(
+    isAbnormalModelStepError(new Error("模型网关请求失败（HTTP 400）；Field 'ocrType' cannot be null.")),
+    true
+  );
+});
+
 test("fixture models-with-routing parses active Auto pool", async () => {
   const dir = dirname(fileURLToPath(import.meta.url));
   const raw = JSON.parse(await readFile(join(dir, "fixtures/models-with-routing.json"), "utf8")) as unknown[];
@@ -642,6 +662,25 @@ test("TokenHub specialty models are classified for Auto pools", () => {
     provider: "TokenHub",
     label: "MiniMax H3"
   }), true);
+  // Catalog may expose Chinese id「MiniMax 视频 H3」without english slug in the model field.
+  assert.equal(isVideoCapableModel({
+    model: "MiniMax 视频 H3",
+    label: "MiniMax 视频 H3",
+    provider: "TokenHub",
+    capabilities: []
+  }), true);
+  assert.equal(isSpecializedNonChatModel({
+    model: "MiniMax 视频 H3",
+    label: "MiniMax 视频 H3",
+    provider: "TokenHub",
+    capabilities: []
+  }), true);
+  assert.equal(isComposerMenuSelectableModel({
+    model: "MiniMax 视频 H3",
+    label: "MiniMax 视频 H3",
+    provider: "TokenHub",
+    capabilities: []
+  }), false);
   assert.equal(isVisionCapableModel({
     model: "youtu-vita",
     provider: "TokenHub",
@@ -687,7 +726,67 @@ test("TokenHub specialty models are classified for Auto pools", () => {
     provider: "TokenHub",
     capabilities: ["image-generation"]
   }), true);
+  assert.equal(isOcrCapableModel({
+    model: "brain-OCR",
+    provider: "超算互联网",
+    capabilities: ["ocr", "document", "image-to-text"]
+  }), true);
+  assert.equal(isDocConvertCapableModel({
+    model: "PDF转Word",
+    provider: "超算互联网",
+    capabilities: ["document", "convert", "doc-convert"]
+  }), true);
+  assert.equal(isSpecializedNonChatModel({
+    model: "PDF转Word",
+    provider: "超算互联网",
+    capabilities: ["doc-convert"]
+  }), true);
   assert.equal(looksLikeMusicGenerationRequest("帮我生成一首歌"), true);
+});
+
+test("hides OCR/doc/media specialty models from the composer dropdown", () => {
+  const pool = [
+    { model: "GPT-5.6 sol", label: "GPT-5.6 sol", provider: "OpenAI", capabilities: ["chat"] },
+    { model: "brain-OCR", label: "brain-OCR", provider: "超算互联网", capabilities: ["ocr"] },
+    { model: "图片转PPT", label: "图片转PPT", provider: "超算互联网", capabilities: ["doc-convert"] },
+    { model: "deepseek-ocr", label: "deepseek-ocr", provider: "DeepSeek", capabilities: ["ocr"] },
+    { model: "pixverse-video", label: "pixverse-video", provider: "Pixverse", capabilities: ["video"] },
+    { model: "minimax-speech-2.8-hd", label: "speech", provider: "MiniMax", capabilities: ["tts"] },
+    { model: "MiniMax 音乐", label: "MiniMax 音乐", provider: "MiniMax", capabilities: [] },
+    { model: "TokenHub Hy-ASR-3.0-preview", label: "Hy-ASR", provider: "TokenHub", capabilities: [] },
+    { model: "MiniMax 视频 H3", label: "MiniMax 视频 H3", provider: "TokenHub", capabilities: [] },
+    { model: "标注搜索", label: "标注搜索", provider: "智谱 AI", capabilities: ["web-search", "search"] },
+    { model: "智谱 网页阅读", label: "智谱 网页阅读", provider: "智谱 AI", capabilities: [] },
+    { model: "高级搜索", label: "高级搜索", provider: "智谱 AI", capabilities: [] },
+    { model: "引擎搜索", label: "引擎搜索", provider: "智谱 AI", capabilities: [] },
+    { model: "夸克搜索", label: "夸克搜索", provider: "智谱 AI", capabilities: [] },
+    { model: "deepseek-ocr", label: "deepseek-ocr", provider: "DeepSeek", capabilities: [] },
+    { model: "doubao-seed-character", label: "doubao-seed-character", provider: "火山方舟", capabilities: [] }
+  ];
+  assert.equal(isComposerMenuSelectableModel(pool[0]), true);
+  assert.equal(isComposerMenuSelectableModel(pool[1]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[2]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[6]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[7]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[8]), false);
+  assert.equal(isWebSearchSpecialtyModel(pool[9]), true);
+  assert.equal(isComposerMenuSelectableModel(pool[9]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[10]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[11]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[12]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[13]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[14]), false);
+  assert.equal(isComposerMenuSelectableModel(pool[15]), false);
+  const menu = filterComposerMenuModels(pool);
+  assert.deepEqual(menu.map((item) => item.model), ["GPT-5.6 sol"]);
+  const projected = projectComposerVisibleModelSelection({
+    availableModels: pool,
+    model: "deepseek-ocr",
+    reviewModel: "brain-OCR"
+  });
+  assert.equal(projected.model, "auto");
+  assert.equal(projected.reviewModel, "GPT-5.6 sol");
+  assert.deepEqual(projected.menuModels.map((item) => item.model), ["GPT-5.6 sol"]);
 });
 
 test("Auto prefers hy-image-v3 for text-to-image asks", () => {

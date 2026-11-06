@@ -14,6 +14,9 @@
 | 长期记忆晋升的可用性边界 | [architecture/brain-care.md](./architecture/brain-care.md) |
 | 仓库分层 / materialize | [architecture/repository-layout.md](./architecture/repository-layout.md) |
 | 统一能力运行时 | [architecture/unified-capability-runtime-v1.md](./architecture/unified-capability-runtime-v1.md) |
+| 能力预算 Agent 运行时（主循环 / Skill / 工具披露） | [architecture/capability-budget-agent-runtime-v1.md](./architecture/capability-budget-agent-runtime-v1.md) |
+| 能力预算 Agent 任务流 / 泳道图 | [architecture/capability-budget-agent-flows.md](./architecture/capability-budget-agent-flows.md) |
+| 能力预算 Agent vs 当前架构对照 | [architecture/capability-budget-agent-vs-current.md](./architecture/capability-budget-agent-vs-current.md) |
 | 七场景 Tools 子架构 | [architecture/brain-scene-tools-v1.md](./architecture/brain-scene-tools-v1.md) |
 | 原型对齐 · 前端先行 / Rust 后置 | [architecture/brain-scene-prototype-alignment-v1.md](./architecture/brain-scene-prototype-alignment-v1.md) |
 | game 场景 / UE5 | [architecture/brain-game-runtime-v1.md](./architecture/brain-game-runtime-v1.md) |

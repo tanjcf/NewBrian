@@ -14,6 +14,19 @@ test("projects a model failure as visible assistant content", () => {
   });
 });
 
+test("projects gateway wait timeouts without a generic 请求未能完成 wrapper", () => {
+  const timeout =
+    "模型网关等待上游响应超时（HTTP 超时，常见于视频等长任务）。当前进度已保存，可安全重试；若仍失败，请拆分步骤或稍后重试。";
+  assert.deepEqual(projectModelChatFailure({
+    content: "",
+    reasoningSummary: ""
+  }, timeout), {
+    content: timeout,
+    reasoningSummary: `本轮因网关/上游等待超时中断：${timeout}`,
+    excludeFromModelContext: true
+  });
+});
+
 test("preserves partial model content when projecting a failure", () => {
   assert.deepEqual(projectModelChatFailure({
     content: "已有部分回复",

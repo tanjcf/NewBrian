@@ -3,7 +3,7 @@ import { promises as fs } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { inferSlideLayout, planPresentationDeck, writePptxDeck } from "./presentation-deck.js";
+import { htmlSlideInner, inferSlideLayout, planPresentationDeck, writeHtmlDeck, writePptxDeck } from "./presentation-deck.js";
 
 test("infers title closing cards and bullets layouts", () => {
   assert.equal(inferSlideLayout({ title: "市场分析", bullets: [] }, { index: 0, total: 3, deckTitle: "市场分析" }), "title");
@@ -75,4 +75,33 @@ test("writePptxDeck embeds chart and timeline slides", async (t) => {
   assert.equal(result.slideCount, 4);
   const stat = await fs.stat(target);
   assert.ok(stat.size > 5000);
+});
+
+test("html slides stamp stable element ids and keep image slots as placeholders", async (t) => {
+  const inner = htmlSlideInner({
+    layout: "image",
+    title: "场景展示",
+    body: "",
+    bullets: [],
+    columns: [],
+    cards: [],
+    imagePlaceholder: "智慧园区巡检示意图"
+  }, { name: "瑞士网格" }, 2);
+  assert.match(inner, /data-element-id="slide-2-title"/);
+  assert.match(inner, /data-element-role="image-slot"/);
+  assert.match(inner, /智慧园区巡检示意图/);
+  assert.doesNotMatch(inner, /<img /);
+
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "brain-html-elements-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const target = path.join(root, "outputs", "drafts", "deck.slides.html");
+  await writeHtmlDeck({
+    title: "元素画布",
+    theme: { id: "swiss", name: "瑞士网格", accent: "#002FA7" },
+    slides: [{ title: "要点", bullets: ["一", "二", "三"], layout: "bullets" }]
+  }, target, () => []);
+  const html = await fs.readFile(target, "utf8");
+  assert.match(html, /data-element-id="slide-1-title"/);
+  assert.match(html, /data-element-role="bullet"/);
+  assert.match(html, /data-slide-index="2"/);
 });

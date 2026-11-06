@@ -623,6 +623,7 @@ export interface DesktopPreferences {
     followBehavior: "queue" | "guide";
   };
   popup: { shortcut: string; defaultProjectlessChat: boolean };
+  pet: { enabled: boolean };
   dictation: {
     microphone: "system" | "default";
     holdShortcut: string;
@@ -681,6 +682,13 @@ export interface DesktopPreferences {
    */
   brain: {
     selectedWorkspaceKey: string;
+  };
+  /**
+   * Parent directory for newly created projects.
+   * Empty string means the user has not chosen one yet.
+   */
+  projects: {
+    defaultDirectory: string;
   };
   /**
    * Start the desktop app when the OS user session starts.
@@ -968,8 +976,10 @@ export const desktopIpcChannels = {
     getSession: "phase1:get-terminal-session",
     writeInput: "phase1:write-terminal-input",
     restartSession: "phase1:restart-terminal-session",
+    resizeSession: "phase1:resize-terminal-session",
     openSystem: "phase1:open-system-terminal",
-    update: "phase1:terminal-update"
+    update: "phase1:terminal-update",
+    data: "phase1:terminal-data"
   },
   browser: {
     openPreview: "phase1:open-browser-preview",
@@ -987,7 +997,14 @@ export const desktopIpcChannels = {
     upsertContact: "phase1:upsert-browser-contact",
     removeContact: "phase1:remove-browser-contact",
     getCdpAccess: "phase1:get-browser-cdp-access",
-    probeSiteTools: "phase1:probe-browser-site-tools"
+    probeSiteTools: "phase1:probe-browser-site-tools",
+    dockPreview: "phase1:dock-browser-preview",
+    setPreviewBounds: "phase1:set-browser-preview-bounds",
+    hideDockedPreview: "phase1:hide-docked-browser-preview",
+    goBackPreview: "phase1:browser-preview-go-back",
+    goForwardPreview: "phase1:browser-preview-go-forward",
+    reloadPreview: "phase1:browser-preview-reload",
+    guestPageMark: "phase1:guest-browser-page-mark"
   },
   mobile: {
     startPairing: "phase1:start-mobile-pairing",
@@ -999,7 +1016,9 @@ export const desktopIpcChannels = {
     assistantActivity: "phase1:assistant-activity",
     modelReasoningDelta: "phase1:model-reasoning-delta",
     snapshotUpdate: "phase1:snapshot-update",
-    openWorkspaceFilePreview: "phase1:open-workspace-file-preview"
+    openWorkspaceFilePreview: "phase1:open-workspace-file-preview",
+    browserPageMark: "phase1:browser-page-mark",
+    browserPreviewNavigated: "phase1:browser-preview-navigated"
   },
   system: {
     getTools: "phase1:get-system-tools",
@@ -1073,7 +1092,9 @@ export const desktopIpcChannels = {
   composer: {
     selectImages: "phase1:select-composer-images",
     openAttachment: "phase1:open-composer-attachment",
-    saveClipboardFile: "phase1:save-composer-clipboard-file"
+    saveClipboardFile: "phase1:save-composer-clipboard-file",
+    getDraft: "phase1:get-composer-draft",
+    saveDraft: "phase1:save-composer-draft"
   },
   deliveryPreferences: {
     get: "phase1:get-delivery-preferences",
@@ -1365,6 +1386,9 @@ export interface TerminalSessionSnapshot {
   prompt: string;
   isRunning: boolean;
   lines: string[];
+  raw?: string;
+  cols?: number;
+  rows?: number;
   launchedAt?: string;
   lastExitCode?: number | null;
 }

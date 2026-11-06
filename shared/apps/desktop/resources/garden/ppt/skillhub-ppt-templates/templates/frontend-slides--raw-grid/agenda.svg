@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#0A0A0A"/>
+  <rect x="0" y="0" width="1280" height="12" fill="#F2D4CF"/>
+  <text x="72" y="90" fill="#FFFFFF" font-size="36" font-weight="700" font-family="Microsoft YaHei, sans-serif">目录</text>
+  <rect x="72" y="146" width="1136" height="100" rx="0" fill="rgba(255,255,255,.12)"/>
+  <rect x="72" y="146" width="10" height="100" fill="#F2D4CF"/>
+  <text x="110" y="200" fill="#FFFFFF" font-size="32" font-family="Microsoft YaHei, sans-serif">01  开场与主张</text>
+  <rect x="72" y="276" width="1136" height="100" rx="0" fill="rgba(255,255,255,.12)"/>
+  <rect x="72" y="276" width="10" height="100" fill="#F2D4CF"/>
+  <text x="110" y="330" fill="#FFFFFF" font-size="32" font-family="Microsoft YaHei, sans-serif">02  证据与结构</text>
+  <rect x="72" y="406" width="1136" height="100" rx="0" fill="rgba(255,255,255,.12)"/>
+  <rect x="72" y="406" width="10" height="100" fill="#F2D4CF"/>
+  <text x="110" y="460" fill="#FFFFFF" font-size="32" font-family="Microsoft YaHei, sans-serif">03  行动与收束</text>
+</svg>

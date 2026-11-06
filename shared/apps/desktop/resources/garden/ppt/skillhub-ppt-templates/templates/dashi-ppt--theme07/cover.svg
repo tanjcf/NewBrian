@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#F7F8F4"/>
+  <rect x="0" y="0" width="18" height="720" fill="#86D62B"/>
+  <rect x="980" y="0" width="300" height="720" fill="#86D62B" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#86D62B" opacity=".35"/>
+  <text x="72" y="118" fill="#86D62B" font-size="22" font-family="Microsoft YaHei, sans-serif">大师PPT</text>
+  <text x="72" y="320" fill="#1A2E1F" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">冷白调研风</text>
+  <text x="72" y="390" fill="#1A2E1F" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">冷白调研风</text>
+  <rect x="72" y="430" width="160" height="8" fill="#86D62B"/>
+  <text x="72" y="640" fill="#1A2E1F" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">研究机构、咨询团队</text>
+</svg>

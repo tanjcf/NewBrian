@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#F5F0E6"/>
+  <rect x="0" y="0" width="18" height="720" fill="#FDE68A"/>
+  <rect x="980" y="0" width="300" height="720" fill="#FDE68A" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#FDE68A" opacity=".35"/>
+  <text x="72" y="118" fill="#FDE68A" font-size="22" font-family="Microsoft YaHei, sans-serif">网页幻灯片</text>
+  <text x="72" y="320" fill="#D4A5E8" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">Daisy Days</text>
+  <text x="72" y="390" fill="#D4A5E8" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">Cheerful pastel deck with hand-drawn daisies, stars, and rainbows. Friendly, soft, and warm.</text>
+  <rect x="72" y="430" width="160" height="8" fill="#FDE68A"/>
+  <text x="72" y="640" fill="#D4A5E8" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">Anything that should feel friendly, soft, and joyful: educational content, kids and family, wellness programs, community workshops, creator portfolios for craft / illustration. Also lovely for an unexpected playful internal kickoff, a wedding planning deck, or any moment where warmth is the message — including across tech or business contexts.</text>
+</svg>

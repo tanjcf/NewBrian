@@ -145,18 +145,36 @@ export function buildResearchPlan(input: {
   };
 }
 
-/** Compact instruction block for Auto Lead / researcher SOP. */
-export function buildResearchLeadInstruction(plan: ResearchPlan): string {
-  const steps = plan.steps
+function formatResearchPlanSteps(plan: ResearchPlan): string {
+  return plan.steps
     .map((step, index) => `${index + 1}. [${step.role}] ${step.title}: ${step.objective}`)
     .join(" ");
+}
+
+/** Compact instruction block for Auto Lead / researcher SOP. */
+export function buildResearchLeadInstruction(plan: ResearchPlan): string {
   return [
     `Research plan (${plan.shape}): ${plan.title}.`,
     plan.leadRule,
     `Max children=${plan.maxChildren}. Search budget: searches≤${plan.searchBudget.maxSearches}, fetches≤${plan.searchBudget.maxFetches}.`,
     "SOP: discovery search snippets are not full evidence; call web.fetch_page before factual claims.",
     "Always cite URLs and searchedAt. News and web questions call web.search once. That tool is Spring POST /api/desktop/v1/web-search.",
-    `Steps: ${steps}`
+    `Steps: ${formatResearchPlanSteps(plan)}`
+  ].join(" ");
+}
+
+/** P0 main-loop Search→Fetch: parent executes; parallel children are optional R4 only. */
+export function buildResearchMainLoopInstruction(plan: ResearchPlan): string {
+  return [
+    `Research plan (${plan.shape}): ${plan.title}.`,
+    "Main-loop-first: execute Search→Fetch in this session. Do not force agent.delegate.",
+    `Search budget: searches≤${plan.searchBudget.maxSearches}, fetches≤${plan.searchBudget.maxFetches}.`,
+    "SOP: discovery search snippets are not full evidence; call web.fetch_page before factual claims.",
+    "Always cite URLs and searchedAt. News and web questions call web.search once. That tool is Spring POST /api/desktop/v1/web-search.",
+    plan.shape === "breadth"
+      ? "Optional R4: independent research angles may run in parallel via agent.delegate; otherwise stay in this session."
+      : "Keep the search in this session unless an isolated verifier is truly needed.",
+    `Steps: ${formatResearchPlanSteps(plan)}`
   ].join(" ");
 }
 

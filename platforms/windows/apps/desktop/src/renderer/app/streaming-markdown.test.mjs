@@ -20,6 +20,12 @@ test("repairs common incomplete inline constructs during streaming", () => {
   assert.equal(normalizeStreamingMarkdown("[文件](G:/work/file.ts", true), "[文件](G:/work/file.ts)");
 });
 
+test("neutralizes incomplete math delimiters that would absolute-stack KaTeX glyphs", async () => {
+  const { closeOpenMath } = await import(new URL("./streaming-markdown.ts", import.meta.url).href);
+  assert.equal(closeOpenMath("价格约 $128"), "价格约 &#36;128");
+  assert.match(normalizeStreamingMarkdown("正文 $未闭合公式", true), /&#36;未闭合公式/);
+});
+
 test("normalizes transport line endings and removes null bytes", () => {
   assert.equal(normalizeStreamingMarkdown("甲\r\n乙\0", false), "甲\n乙");
 });

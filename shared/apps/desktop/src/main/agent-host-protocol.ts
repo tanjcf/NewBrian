@@ -4,6 +4,7 @@ export const agentHostMethods = [
   "terminal.snapshot",
   "terminal.ensure",
   "terminal.write",
+  "terminal.resize",
   "terminal.restart",
   "terminal.stop",
   "mcp.start",
@@ -31,6 +32,7 @@ export const agentHostMethods = [
 
 export const agentHostEvents = [
   "terminal.update",
+  "terminal.data",
   "mcp.status",
   "agent.event",
   "agent.model.request",

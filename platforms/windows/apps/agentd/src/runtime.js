@@ -431,6 +431,7 @@ export class LocalAgentRuntime {
       abortSignal: this.abortController.signal,
       maxSteps: options.maxSteps,
       allowedToolNames: options.allowedToolNames,
+      sceneKey: options.sceneKey || this.brainWorkspaceKey,
       authorize: (descriptor, call) => this.evaluateToolPolicy(descriptor, call.arguments, this.agentLoopPermissionMode),
       onEvent: (event) => {
         const classification = classifyAgentEvent(event.type);

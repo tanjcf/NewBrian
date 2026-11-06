@@ -1,3 +1,5 @@
+import { isComposerHiddenSkillName } from "../../shared/composer-specialty-model-ids.ts";
+
 export const THREAD_COMPOSER_SKILL_STORAGE_KEY = "newbrain.threadComposerSkills.v1";
 
 export type ThreadComposerSkill = {
@@ -20,7 +22,7 @@ export function readThreadComposerSkills(
     for (const [threadId, value] of Object.entries(parsed as Record<string, unknown>)) {
       if (!threadId || !value || typeof value !== "object" || Array.isArray(value)) continue;
       const name = String((value as { name?: unknown }).name ?? "").trim();
-      if (!name) continue;
+      if (!name || isComposerHiddenSkillName(name)) continue;
       result[threadId] = { ...(value as ThreadComposerSkill), name };
     }
     return result;
@@ -44,7 +46,7 @@ export function upsertThreadComposerSkill(
   if (!threadId) return skills;
   const next = { ...skills };
   const name = String(skill?.name ?? "").trim();
-  if (!skill || !name) {
+  if (!skill || !name || isComposerHiddenSkillName(name)) {
     delete next[threadId];
     return next;
   }
@@ -57,5 +59,8 @@ export function skillForThread(
   threadId: string | null | undefined
 ): ThreadComposerSkill | null {
   if (!threadId) return null;
-  return skills[threadId] ?? null;
+  const bound = skills[threadId] ?? null;
+  if (!bound) return null;
+  if (isComposerHiddenSkillName(bound.name)) return null;
+  return bound;
 }

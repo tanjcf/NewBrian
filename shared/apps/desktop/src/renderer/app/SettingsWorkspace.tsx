@@ -3,8 +3,20 @@ import { useEffect, useRef, useState } from "react";
 import { initialDesktopPreferences } from "./desktop-model";
 import { projectWorkspaces } from "./workspace-visibility";
 import { WalletSettingsPage } from "./WalletSettingsPage";
+import {
+  formatAccountAppUpdateNotice,
+  mapAppUpdateVerifyError
+} from "./app-update-progress-copy";
+import { resolveIdentityAvatarSrc } from "./identity-avatar";
+import { filterComposerVisibleModelIds } from "../../shared/composer-specialty-model-ids.ts";
 
 const FEATURE_UNDER_DEVELOPMENT_MESSAGE = "该接口处于开发中，暂时无法使用。";
+
+function systemToolKindLabel(kind: string) {
+  if (kind === "developer") return "开发工具";
+  if (kind === "office") return "办公软件";
+  return "系统工具";
+}
 
 function formatFeatureAvailabilityError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error ?? "");
@@ -31,6 +43,7 @@ export function SettingsWorkspace(ctx: any) {
     environment: { ...initialDesktopPreferences.environment, ...(ctx.desktopPreferences?.environment || {}) },
     editor: { ...initialDesktopPreferences.editor, ...(ctx.desktopPreferences?.editor || {}) },
     popup: { ...initialDesktopPreferences.popup, ...(ctx.desktopPreferences?.popup || {}) },
+    pet: { ...initialDesktopPreferences.pet, ...(ctx.desktopPreferences?.pet || {}) },
     dictation: { ...initialDesktopPreferences.dictation, ...(ctx.desktopPreferences?.dictation || {}) },
     notifications: { ...initialDesktopPreferences.notifications, ...(ctx.desktopPreferences?.notifications || {}) },
     shortcuts: { ...initialDesktopPreferences.shortcuts, ...(ctx.desktopPreferences?.shortcuts || {}) },
@@ -42,7 +55,9 @@ export function SettingsWorkspace(ctx: any) {
   const visibleProjectWorkspaces = projectWorkspaces(workspaceCatalog ?? []);
   const authorizedModelOptions = [
     { id: "auto", model: "auto", label: "Auto", provider: modelConfig.provider || "" },
-    ...(Array.isArray(modelConfig.availableModels) ? modelConfig.availableModels : [])
+    ...filterComposerVisibleModelIds(
+      Array.isArray(modelConfig.availableModels) ? modelConfig.availableModels : []
+    )
   ];
   const dictationAvailable = Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
   const accountProfileKey = "newbrain.accountProfile.v1";
@@ -125,10 +140,14 @@ export function SettingsWorkspace(ctx: any) {
         releaseId: appUpdateStatus?.releaseId,
         ok: true
       });
-      setAppUpdateMessage(result.detail || "验证已提交");
-      setChatStatus?.(result.detail || "验证已提交");
+      const detail = String(result?.detail || "").trim() || (result?.ok === false ? "提交更新验证失败" : "验证已提交");
+      setAppUpdateMessage(detail);
+      setChatStatus?.(detail);
+      if (result?.ok === false) {
+        setErrorMessage?.(detail);
+      }
     } catch (error) {
-      const detail = error instanceof Error ? error.message : String(error);
+      const detail = mapAppUpdateVerifyError(error);
       setAppUpdateMessage(detail);
       setErrorMessage?.(detail);
     } finally {
@@ -298,11 +317,16 @@ export function SettingsWorkspace(ctx: any) {
   }
 
   function saveAccountProfile(next: Record<string, string>) {
-    const localProfile = next.avatar ? { avatar: next.avatar } : {};
-    const merged = { ...accountProfile, ...localProfile };
+    const merged = { ...accountProfile, ...next };
     localStorage.setItem(accountProfileKey, JSON.stringify(merged));
     setAccountProfile(merged);
     onAccountProfileChange?.(merged);
+    if (typeof api?.updateAccountProfile === "function" && (next.avatar || next.nickname)) {
+      void api.updateAccountProfile(next)
+        .then(() => setChatStatus("已同步到服务端，其它登录会显示同一头像和网名。"))
+        .catch((error: unknown) => setErrorMessage(error instanceof Error ? error.message : String(error)));
+      return;
+    }
     setChatStatus("头像已保存到 NewBrain 本地配置。");
   }
 
@@ -627,12 +651,14 @@ function renderSettingsWorkspace() {
 
                 <section className="account-profile-card">
                   <div className="account-profile-avatar">
-                    {shownAvatar ? <img src={shownAvatar} alt="账户头像" /> : displayUserAvatar}
+                    {resolveIdentityAvatarSrc(shownAvatar || displayUserAvatar)
+                      ? <img src={resolveIdentityAvatarSrc(shownAvatar || displayUserAvatar)} alt="账户头像" />
+                      : null}
                   </div>
                   <div className="account-profile-info">
                     <strong>{displayUserName}</strong>
-                    <span>{shownEmail}</span>
-                    <em>{displayUserPlan}</em>
+                    <span>{accountProfile.nickname || ctx.displayUserNickname || "未设置网名"}</span>
+                    <em>{shownEmail}</em>
                   </div>
                   <input
                     ref={avatarInputRef}
@@ -703,11 +729,11 @@ function renderSettingsWorkspace() {
                   </div>
                   {appUpdateStatus ? (
                     <p className="account-password-notice">
-                      {appUpdateMessage || appUpdateStatus.detail}
-                      {appUpdateStatus.channel ? `（${appUpdateStatus.channel}）` : ""}
-                      {!String(appUpdateMessage || appUpdateStatus.detail || "").includes("不会删除")
-                        ? " 更新仅替换程序文件，不会删除聊天记录、项目与本地历史。"
-                        : ""}
+                      {formatAccountAppUpdateNotice({
+                        message: appUpdateMessage,
+                        detail: appUpdateStatus.detail,
+                        channel: appUpdateStatus.channel
+                      })}
                     </p>
                   ) : null}
                   {appUpdateStatus?.releaseId
@@ -1153,6 +1179,23 @@ function renderSettingsWorkspace() {
                         </button>
                       </div>
                     </div>
+                  </div>
+                </section>
+
+                <section className="codex-settings-section">
+                  <h4>芯芯桌宠</h4>
+                  <div className="codex-setting-list">
+                    <button type="button" className="codex-setting-row" onClick={() => {
+                      const enabled = desktopPreferences.pet?.enabled !== true;
+                      updateDesktopPreferences((current) => ({
+                        ...current,
+                        pet: { enabled }
+                      }));
+                      setSettingsSavedMessage(enabled ? "已显示芯芯" : "已关闭芯芯");
+                    }}>
+                      <span><strong>启动后显示芯芯</strong><em>透明窗桌宠，数据在 pet 项目的 MySQL 里</em></span>
+                      <SettingsSwitch enabled={desktopPreferences.pet?.enabled === true} />
+                    </button>
                   </div>
                 </section>
 
@@ -2307,7 +2350,7 @@ function renderSettingsWorkspace() {
             ) : activeSettingsSection === "computer" ? (
               <>
                 <div className="settings-page-head">
-                  <div><h3>电脑操控</h3><p>读取本机可用系统工具，并从桌面端直接打开。</p></div>
+                  <div><h3>电脑操控</h3><p>读取本机可用的开发工具、办公软件和系统应用，并从桌面端直接打开。双击工作区文件会按资源管理器的默认打开方式打开。</p></div>
                   <button type="button" onClick={() => api && void api.getSystemTools().then(setSystemTools)}>刷新工具</button>
                 </div>
                 <section className="settings-card">
@@ -2315,14 +2358,19 @@ function renderSettingsWorkspace() {
                     {systemTools.length > 0 ? (
                       systemTools.map((tool) => (
                         <article key={tool.id} className={`mcp-server-item${tool.available ? " enabled" : ""}`}>
-                          <div className="mcp-server-main">
-                            <div className="mcp-server-title-row">
-                              <strong>{tool.label}</strong>
-                              <span className={`settings-status-chip${tool.available ? " connected" : ""}`}>
-                                {tool.available ? "可用" : "不可用"}
-                              </span>
+                          <div className="mcp-server-main system-tool-main">
+                            {tool.iconUrl
+                              ? <img className="system-tool-icon" src={tool.iconUrl} alt="" />
+                              : <i className={`system-tool-menu-icon system-tool-fallback ${tool.kind}`}>{tool.icon}</i>}
+                            <div>
+                              <div className="mcp-server-title-row">
+                                <strong>{tool.label}</strong>
+                                <span className={`settings-status-chip${tool.available ? " connected" : ""}`}>
+                                  {tool.available ? "可用" : "不可用"}
+                                </span>
+                              </div>
+                              <p>{systemToolKindLabel(tool.kind)}</p>
                             </div>
-                            <p>{tool.kind === "developer" ? "开发工具" : "系统工具"} · {tool.icon}</p>
                           </div>
                           <div className="mcp-server-actions">
                             <button

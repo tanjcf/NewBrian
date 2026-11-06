@@ -7,6 +7,7 @@ import {
   setChannelLoginCodeCooldown
 } from "./app/login-code-cooldown";
 import { WorkspaceModules } from "./app/WorkspaceModules";
+import { isCustomIdentityAvatar, preferIdentityAvatar } from "./app/identity-avatar";
 import { FeaturePanel } from "./app/FeaturePanel";
 import { coerceValueBySchema, createSchemaFieldRenderer, setValueAtPath } from "./app/schema-fields";
 import { SettingsWorkspace } from "./app/SettingsWorkspace";
@@ -28,11 +29,35 @@ import {
   shouldRefreshAppUpdateOnWindowSignal
 } from "./app/app-update-status-poll";
 import {
+  buildAppUpdateErrorProgress,
+  isSameAppUpdateVersion,
+  shouldAutoOpenAppUpdateDiscover
+} from "./app/app-update-progress-copy";
+import {
   isSubscriptionInactiveError,
   isUserCancelledModelError,
+  mapModelGatewayDesktopAuthUserMessage,
+  mapModelGatewayEmptyAssistantUserMessage,
+  mapModelGatewayEmptyImagePromptUserMessage,
+  mapModelGatewayModelAccessUserMessage,
+  mapModelGatewayOcrTypeUserMessage,
+  mapModelGatewayReasoningThinkingComboUserMessage,
+  mapModelGatewayAsrPathUserMessage,
+  mapModelGatewaySpeechTextRequiredUserMessage,
+  isModelGatewayTimeoutError,
   mapModelGatewayTimeoutUserMessage,
-  mapSubscriptionInactiveUserMessage
+  mapModelGatewayTokenhubPostpaidUserMessage,
+  mapSubscriptionInactiveUserMessage,
+  toUserFacingModelFailureMessage
 } from "../shared/model-user-facing-error.ts";
+import {
+  isComposerHiddenModelId,
+  isComposerHiddenSkillName
+} from "../shared/composer-specialty-model-ids.ts";
+import {
+  LOGIN_FAILURE_FALLBACK,
+  normalizeLoginErrorMessage
+} from "./app/login-error-message.ts";
 import { planAutomationThreadTarget } from "../shared/automation-thread-recovery.ts";
 import { codexAutomationSendPlan } from "../shared/automation-run-history.ts";
 import { projectWorkspaces, normalizeWorkspaceCatalog, resolveUserVisibleThreadSelection, shouldRepairSelectedThread, userVisibleThreads } from "./app/workspace-visibility";
@@ -128,8 +153,28 @@ function normalizeModelErrorMessage(error: unknown) {
     .replace(/^Error invoking remote method \"phase1:chat-with-model\":\s*(?:Error:\s*)?/i, "")
     .replace(/^AgentHostClientError:\s*/i, "")
     .trim();
+  const mapped = toUserFacingModelFailureMessage(message);
+  if (mapped !== message) return mapped;
   const subscriptionMessage = mapSubscriptionInactiveUserMessage(message);
   if (subscriptionMessage) return subscriptionMessage;
+  const ocrTypeMessage = mapModelGatewayOcrTypeUserMessage(message);
+  if (ocrTypeMessage) return ocrTypeMessage;
+  const speechTextMessage = mapModelGatewaySpeechTextRequiredUserMessage(message);
+  if (speechTextMessage) return speechTextMessage;
+  const asrPathMessage = mapModelGatewayAsrPathUserMessage(message);
+  if (asrPathMessage) return asrPathMessage;
+  const tokenhubMessage = mapModelGatewayTokenhubPostpaidUserMessage(message);
+  if (tokenhubMessage) return tokenhubMessage;
+  const emptyImageMessage = mapModelGatewayEmptyImagePromptUserMessage(message);
+  if (emptyImageMessage) return emptyImageMessage;
+  const emptyAssistantMessage = mapModelGatewayEmptyAssistantUserMessage(message);
+  if (emptyAssistantMessage) return emptyAssistantMessage;
+  const reasoningThinkingMessage = mapModelGatewayReasoningThinkingComboUserMessage(message);
+  if (reasoningThinkingMessage) return reasoningThinkingMessage;
+  const desktopAuthMessage = mapModelGatewayDesktopAuthUserMessage(message);
+  if (desktopAuthMessage) return desktopAuthMessage;
+  const modelAccessMessage = mapModelGatewayModelAccessUserMessage(message);
+  if (modelAccessMessage) return modelAccessMessage;
   const gatewayTimeoutMessage = mapModelGatewayTimeoutUserMessage(message);
   if (gatewayTimeoutMessage) return gatewayTimeoutMessage;
   if (/fetch failed|failed to fetch|econnrefused|econnreset|enotfound|eai_again/i.test(message)) {
@@ -137,9 +182,6 @@ function normalizeModelErrorMessage(error: unknown) {
   }
   if (/this operation was aborted|aborterror|model request aborted|agent loop was cancelled/i.test(message)) {
     return "上一轮请求已被新消息取代或手动停止。请查看最新回复，或重试上一轮。";
-  }
-  if (/did not include assistant content or tool calls/i.test(message)) {
-    return "模型本轮没有产出可见回复或工具调用。已保存当前进度，请点「重试并从断点继续」，或补充更具体的要求后再试。";
   }
   if (/Model response stream timed out before producing output/i.test(message)) {
     return "模型长时间只有思考过程、没有可见正文，本轮已中止。请重试，或回复「继续输出正文」。";
@@ -160,16 +202,6 @@ function normalizeModelErrorMessage(error: unknown) {
     return message;
   }
   return message;
-}
-
-function normalizeLoginErrorMessage(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return message
-    .replace(/^Error invoking remote method 'phase1:login-auth': Error:\s*/i, "")
-    .replace(/^Error invoking remote method "phase1:login-auth": Error:\s*/i, "")
-    .replace(/^Error invoking remote method 'phase1:send-login-code': Error:\s*/i, "")
-    .replace(/^Error invoking remote method "phase1:send-login-code": Error:\s*/i, "")
-    .trim();
 }
 
 type ReviewChangeFile = {
@@ -231,11 +263,14 @@ export function App() {
   }>(null);
   const [appUpdateBusy, setAppUpdateBusy] = useState(false);
   const [appUpdateDiscoverOpen, setAppUpdateDiscoverOpen] = useState(false);
+  /** Same-session cancel/skip before persisted skippedVersion is refreshed. */
+  const [appUpdateSuppressedVersion, setAppUpdateSuppressedVersion] = useState<string | null>(null);
   const [appUpdateApplied, setAppUpdateApplied] = useState<null | {
     fromVersion: string;
     toVersion: string;
     notes: string;
   }>(null);
+  const [appUpdateAppliedHydrated, setAppUpdateAppliedHydrated] = useState(false);
   const [appUpdateProgress, setAppUpdateProgress] = useState<null | {
     phase: string;
     percent: number;
@@ -520,6 +555,14 @@ export function App() {
       return {};
     }
   });
+  const [petIdentityPins, setPetIdentityPins] = useState<Array<{
+    kind?: string;
+    id?: string;
+    label?: string;
+    name?: string;
+    title?: string;
+    iconUrl?: string;
+  }>>([]);
   const [loginForm, setLoginForm] = useState<LoginFormState>(initialLoginForm);
   const [isSubmittingLogin, setIsSubmittingLogin] = useState(false);
   const [isSendingLoginCode, setIsSendingLoginCode] = useState(false);
@@ -904,7 +947,17 @@ export function App() {
   useEffect(() => {
     if (!api?.onAppUpdateProgress) return;
     return api.onAppUpdateProgress((progress) => {
-      setAppUpdateProgress(progress);
+      setAppUpdateProgress(
+        progress.phase === "error"
+          ? buildAppUpdateErrorProgress({
+            detail: progress.detail,
+            latestVersion: progress.latestVersion,
+            currentVersion: progress.currentVersion,
+            notes: progress.notes,
+            preservesUserData: progress.preservesUserData
+          })
+          : progress
+      );
       setAppUpdateDiscoverOpen(false);
       if (progress.phase === "ready" || progress.phase === "done" || progress.phase === "error") {
         setAppUpdateBusy(false);
@@ -915,29 +968,39 @@ export function App() {
     });
   }, [api]);
   useEffect(() => {
-    if (!api?.getAppliedAppUpdate) return;
+    if (!api?.getAppliedAppUpdate) {
+      setAppUpdateAppliedHydrated(true);
+      return;
+    }
     void api.getAppliedAppUpdate().then((applied) => {
       if (applied) setAppUpdateApplied(applied);
-    }).catch(() => undefined);
+    }).catch(() => undefined).finally(() => setAppUpdateAppliedHydrated(true));
   }, [api]);
   useEffect(() => {
-    if (!appUpdateStatus?.available) return;
-    if (appUpdateStatus.skippedVersion && appUpdateStatus.skippedVersion === appUpdateStatus.latestVersion) return;
-    if (appUpdateApplied) return;
+    if (!shouldAutoOpenAppUpdateDiscover({
+      available: Boolean(appUpdateStatus?.available),
+      latestVersion: appUpdateStatus?.latestVersion,
+      currentVersion: appUpdateStatus?.currentVersion,
+      skippedVersion: appUpdateStatus?.skippedVersion,
+      suppressedVersion: appUpdateSuppressedVersion,
+      appliedVisible: Boolean(appUpdateApplied)
+    })) {
+      return;
+    }
     // Staged package was cleared (mismatch / failed apply) while the UI still
     // showed "ready" — drop the stale ready card so the user can download again.
     if (
       appUpdateProgress?.phase === "ready"
-      && !appUpdateStatus.staged
+      && !appUpdateStatus?.staged
       && appUpdateProgress.latestVersion
-      && appUpdateProgress.latestVersion === appUpdateStatus.latestVersion
+      && isSameAppUpdateVersion(appUpdateProgress.latestVersion, appUpdateStatus?.latestVersion)
     ) {
       setAppUpdateProgress(null);
       setAppUpdateDiscoverOpen(true);
       return;
     }
     if (appUpdateProgress || appUpdateDiscoverOpen) return;
-    if (appUpdateStatus.staged) {
+    if (appUpdateStatus?.staged) {
       setAppUpdateProgress({
         phase: "ready",
         percent: 100,
@@ -956,6 +1019,9 @@ export function App() {
     appUpdateStatus?.staged,
     appUpdateStatus?.skippedVersion,
     appUpdateStatus?.detail,
+    appUpdateStatus?.currentVersion,
+    appUpdateStatus?.notes,
+    appUpdateSuppressedVersion,
     appUpdateProgress?.phase,
     appUpdateProgress?.latestVersion,
     appUpdateDiscoverOpen,
@@ -1005,17 +1071,13 @@ export function App() {
       const result = await api.startAppUpdate();
       setChatStatus(result.detail || "");
       if (!result.ok) {
-        setAppUpdateProgress((current) => current ? {
-          ...current,
-          phase: "error",
-          percent: 0,
-          detail: result.detail || "更新失败"
-        } : {
-          phase: "error",
-          percent: 0,
+        setAppUpdateProgress(buildAppUpdateErrorProgress({
           detail: result.detail || "更新失败",
+          latestVersion: appUpdateStatus?.latestVersion,
+          currentVersion: appUpdateStatus?.currentVersion,
+          notes: appUpdateStatus?.notes,
           preservesUserData: true
-        });
+        }));
         setErrorMessage(result.detail || "更新失败");
       } else if (result.staged) {
         setAppUpdateProgress((current) => ({
@@ -1032,12 +1094,12 @@ export function App() {
       if (status) setAppUpdateStatus(status);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      setAppUpdateProgress({
-        phase: "error",
-        percent: 0,
+      setAppUpdateProgress(buildAppUpdateErrorProgress({
         detail,
+        latestVersion: appUpdateStatus?.latestVersion,
+        currentVersion: appUpdateStatus?.currentVersion,
         preservesUserData: true
-      });
+      }));
       setErrorMessage(detail);
     } finally {
       setAppUpdateBusy(false);
@@ -1050,35 +1112,50 @@ export function App() {
       const result = await api.applyAppUpdate();
       setChatStatus(result.detail || "");
       if (!result.ok) {
-        setAppUpdateProgress({
-          phase: "error",
-          percent: 0,
+        setAppUpdateProgress(buildAppUpdateErrorProgress({
           detail: result.detail || "安装失败",
           latestVersion: appUpdateStatus?.latestVersion,
           currentVersion: appUpdateStatus?.currentVersion,
           notes: appUpdateStatus?.notes,
           preservesUserData: true
-        });
+        }));
       }
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      setAppUpdateProgress({
-        phase: "error",
-        percent: 0,
+      setAppUpdateProgress(buildAppUpdateErrorProgress({
         detail,
         latestVersion: appUpdateStatus?.latestVersion,
         currentVersion: appUpdateStatus?.currentVersion,
         notes: appUpdateStatus?.notes,
         preservesUserData: true
-      });
+      }));
     } finally {
       setAppUpdateBusy(false);
     }
   }
-  async function skipDesktopAppUpdate() {
-    const version = appUpdateStatus?.latestVersion;
+  async function skipDesktopAppUpdate(versionHint?: string) {
+    const version = String(
+      versionHint
+        || appUpdateStatus?.latestVersion
+        || appUpdateProgress?.latestVersion
+        || ""
+    ).trim();
+    // Close immediately and persist skip so polls cannot reopen this version.
+    setAppUpdateSuppressedVersion(version || null);
+    setAppUpdateDiscoverOpen(false);
+    setAppUpdateProgress(null);
+    if (version) {
+      setAppUpdateStatus((current) => current ? {
+        ...current,
+        skippedVersion: version,
+        available: current.mandatory ? current.available : false,
+        detail: current.mandatory
+          ? current.detail
+          : `已跳过版本 ${version}。有更新版本时再提醒。`
+      } : current);
+    }
     if (api?.skipAppUpdateVersion) {
-      await api.skipAppUpdateVersion(version).catch(() => undefined);
+      await api.skipAppUpdateVersion(version || undefined).catch(() => undefined);
     }
     const status = await api?.getAppUpdateStatus?.().catch(() => null);
     if (status) setAppUpdateStatus(status);
@@ -1087,7 +1164,8 @@ export function App() {
     setAppUpdateProgress(null);
   }
   function dismissAppUpdateDiscover() {
-    setAppUpdateDiscoverOpen(false);
+    // 「取消 / 稍后」与跳过同语义：本版本不再自动弹，等更新的版本。
+    void skipDesktopAppUpdate();
   }
   async function dismissAppliedAppUpdate() {
     setAppUpdateApplied(null);
@@ -1199,7 +1277,44 @@ export function App() {
   const displayUserName = authStatus.user?.display_name || "未登录";
   const displayUserEmail = authStatus.user?.email || "尚未登录 OmniRoute 账号";
   const displayUserPlan = authStatus.user?.plan || "未激活";
-  const displayUserAvatar = accountProfile.avatar || authStatus.user?.avatar_text || "未";
+  const displayUserNickname = accountProfile.nickname || authStatus.user?.nickname || "";
+  // 资格证/学位徽章只展示已获得的，且只信 pet pins（不回退 auth 假徽章）
+  const displayUserBadges = petIdentityPins
+    .filter((pin) => pin?.id && (pin.kind === "plan" || pin.kind === "cert" || pin.kind === "degree"))
+    .map((pin) => ({
+      kind: pin.kind || "achieve",
+      id: pin.id || "",
+      label: pin.label || pin.name || pin.id || "",
+      title: pin.title || pin.name || "",
+      iconUrl: pin.iconUrl || ""
+    }));
+  const displayUserAvatar = preferIdentityAvatar(accountProfile.avatar, authStatus.user?.avatar);
+  useEffect(() => {
+    const remote = String(authStatus.user?.avatar || "");
+    const local = String(accountProfile.avatar || "");
+    if (!isCustomIdentityAvatar(remote) || isCustomIdentityAvatar(local)) return;
+    const merged = { ...accountProfile, avatar: remote };
+    try { localStorage.setItem("newbrain.accountProfile.v1", JSON.stringify(merged)); } catch { /* best effort */ }
+    setAccountProfile(merged);
+  }, [accountProfile, authStatus.user?.avatar]);
+
+  useEffect(() => {
+    if (!isAuthenticated || typeof api?.getPetIdentityPins !== "function") {
+      setPetIdentityPins([]);
+      return;
+    }
+    let cancelled = false;
+    void api.getPetIdentityPins(displayUserPlan).then((result: { ok?: boolean; pins?: typeof petIdentityPins }) => {
+      if (cancelled) return;
+      if (result?.ok && Array.isArray(result.pins)) setPetIdentityPins(result.pins);
+      else setPetIdentityPins([]);
+    }).catch(() => {
+      if (!cancelled) setPetIdentityPins([]);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [api, isAuthenticated, displayUserPlan]);
 
   const {
     writeClipboard,
@@ -1538,25 +1653,29 @@ export function App() {
         agreement_accepted: authStatus.agreement?.enabled ? agreementChecked : true
       });
       setAuthStatus(nextAuthStatus);
-      if (nextAuthStatus.authenticated) {
-        const nextBootstrapStatus = await api.startDesktopBootstrap();
-        setDesktopBootstrapStatus(nextBootstrapStatus);
-        try {
-          if (window.sessionStorage.getItem("nd_easter_found") === "1" && api.claimNationalDayGift) {
-            const gift = await api.claimNationalDayGift();
-            window.sessionStorage.removeItem("nd_easter_found");
-            const giftMessage =
-              gift && typeof gift === "object" && typeof (gift as { gift_message?: unknown }).gift_message === "string"
-                ? String((gift as { gift_message: string }).gift_message)
-                : "";
-            if (giftMessage) {
-              setChatStatus(giftMessage);
-            }
+      if (!nextAuthStatus.authenticated) {
+        setErrorMessage(
+          String(nextAuthStatus.last_error || "").trim() || LOGIN_FAILURE_FALLBACK
+        );
+        return false;
+      }
+      const nextBootstrapStatus = await api.startDesktopBootstrap();
+      setDesktopBootstrapStatus(nextBootstrapStatus);
+      try {
+        if (window.sessionStorage.getItem("nd_easter_found") === "1" && api.claimNationalDayGift) {
+          const gift = await api.claimNationalDayGift();
+          window.sessionStorage.removeItem("nd_easter_found");
+          const giftMessage =
+            gift && typeof gift === "object" && typeof (gift as { gift_message?: unknown }).gift_message === "string"
+              ? String((gift as { gift_message: string }).gift_message)
+              : "";
+          if (giftMessage) {
+            setChatStatus(giftMessage);
           }
-        } catch (giftError) {
-          const giftFail = giftError instanceof Error ? giftError.message : String(giftError ?? "");
-          if (giftFail) setChatStatus(giftFail);
         }
+      } catch (giftError) {
+        const giftFail = giftError instanceof Error ? giftError.message : String(giftError ?? "");
+        if (giftFail) setChatStatus(giftFail);
       }
       setLoginForm((current) => ({
         ...current,
@@ -1566,7 +1685,7 @@ export function App() {
       setLoginCodeCooldownByChannel(clearLoginCodeCooldowns());
       setChatStatus("账号登录成功，已接入真实会话。");
       setErrorMessage("");
-      return nextAuthStatus.authenticated === true;
+      return true;
     } catch (error) {
       setErrorMessage(normalizeLoginErrorMessage(error));
       return false;
@@ -1956,8 +2075,11 @@ export function App() {
       attachments: draftImages
     };
     const targetThreadId = targetThread?.id || "";
-    if (targetThreadId && draftSkill) {
+    // Never persist video/speech/OCR model ids as thread Skills (chips stick across retries).
+    if (targetThreadId && draftSkill && !isComposerHiddenSkillName(draftSkill.name)) {
       bindThreadComposerSkill(targetThreadId, { ...draftSkill });
+    } else if (targetThreadId && draftSkill && isComposerHiddenSkillName(draftSkill.name)) {
+      bindThreadComposerSkill(targetThreadId, null);
     }
     if (targetWorkspace?.id && targetThreadId) {
       setWorkspaceCatalog((current) => markThreadActiveInCatalog(
@@ -2011,16 +2133,36 @@ export function App() {
     }]);
 
     try {
+      // Never send video/image/OCR/TTS specialty ids on the chat wire — even if the
+      // chip still shows a stale pin (retry / dirty cache / dual process).
+      const requestedModel = String(modelConfig.model || "").trim();
+      const safeChatModel = isComposerHiddenModelId(requestedModel) ? "auto" : requestedModel;
+      if (safeChatModel !== requestedModel) {
+        setModelConfig((current: any) => (
+          isComposerHiddenModelId(current?.model) ? { ...current, model: "auto" } : current
+        ));
+        setChatStatus(`已把专项模型「${requestedModel}」改回 Auto，避免空回复或专项接口报错。`);
+      }
+      // Specialty model ids sometimes appear as installed Skills (e.g. minimax-speech);
+      // sending them as selectedSkillNames makes Auto/gateway route to T2A/OCR/etc.
+      const requestedSkillName = String(draftSkill?.name || "").trim();
+      const safeSkillNames = requestedSkillName && !isComposerHiddenSkillName(requestedSkillName)
+        ? [requestedSkillName]
+        : [];
+      if (requestedSkillName && safeSkillNames.length === 0) {
+        setChatStatus(`已忽略专项「技能」${requestedSkillName}，避免语音/视频接口报错。`);
+      }
       const result = await api.chatWithModel({
         requestId: streamRequestId,
         workspaceId: targetWorkspaceId,
         threadId: targetThread?.id,
         ...modelConfig,
+        model: safeChatModel,
         disableResponseStorage: !desktopPreferences.configuration.saveResponses,
         permissionMode: composerPermission,
         systemPrompt: buildPersonalizedSystemPrompt(),
         toolContext,
-        selectedSkillNames: draftSkill ? [draftSkill.name] : [],
+        selectedSkillNames: safeSkillNames,
         composerModes: draftModes,
         messages: nextMessages
           .filter(
@@ -2097,9 +2239,29 @@ export function App() {
       } else {
         requestFailed = true;
         const message = normalizeModelErrorMessage(error);
-        setChatStatus(isSubscriptionInactiveError(message) ? "订阅未激活或已过期。" : "模型请求失败。");
+        setChatStatus(
+          isSubscriptionInactiveError(message)
+            ? "订阅未激活或已过期。"
+            : isModelGatewayTimeoutError(message)
+              ? "生成超时中断。"
+              : "模型请求失败。"
+        );
         setErrorMessage(message);
         setGenerationFailure({ threadId: targetThreadId, message });
+        // Specialty mis-route (hy-image / OCR / speech / ASR): never leave the chip
+        // stuck on the failing specialty id for the next send/retry.
+        if (
+          mapModelGatewayEmptyImagePromptUserMessage(message)
+          || mapModelGatewayOcrTypeUserMessage(message)
+          || mapModelGatewaySpeechTextRequiredUserMessage(message)
+          || mapModelGatewayAsrPathUserMessage(message)
+          || isComposerHiddenModelId(modelConfig.model)
+        ) {
+          setModelConfig((current: any) => ({ ...current, model: "auto" }));
+          if (api?.saveModelConfig) {
+            void api.saveModelConfig({ ...modelConfig, model: "auto" }).catch(() => undefined);
+          }
+        }
         // Codex keeps the already streamed progress visible when a provider or
         // tool fails. Freeze live deltas into the assistant message, and exclude
         // this incomplete turn from later model context so a retry stays clean.
@@ -2405,6 +2567,17 @@ export function App() {
         isRetryingCondaBootstrap={isRetryingCondaBootstrap}
       />
     );
+  }
+
+  function openWorkspaceFileWithSystemDefault(path: string) {
+    if (!path || !api?.performWorkspaceFileAction || !selectedWorkspace?.id) return;
+    void api.performWorkspaceFileAction({
+      workspaceId: selectedWorkspace.id,
+      filePath: path,
+      action: "open-with"
+    }).then((result) => {
+      if (result?.detail) setChatStatus(result.detail);
+    }).catch(() => undefined);
   }
 
   function renderPreviewPanel(openWorkspaceFile?: (path: string) => void) {
@@ -2756,7 +2929,7 @@ export function App() {
     }
 
     if (previewMode === "files") {
-      return <div className="side-files-view"><div className="side-files-search">⌕ <input value={sideFileFilter} onChange={(event) => setSideFileFilter(event.target.value)} placeholder="筛选文件..." /></div><WorkspaceTree nodes={filteredTreeNodes} expandedPaths={expandedPaths} activePath={activeTreePath} onToggle={(path) => setExpandedPaths((current) => { const next = new Set(current); next.has(path) ? next.delete(path) : next.add(path); return next; })} onSelect={(path) => { setActiveTreePath(path); setPatchForm((current) => ({ ...current, filePath: path })); }} onOpenFile={openWorkspaceFile} /></div>;
+      return <div className="side-files-view"><div className="side-files-search">⌕ <input value={sideFileFilter} onChange={(event) => setSideFileFilter(event.target.value)} placeholder="筛选文件..." /></div><WorkspaceTree nodes={filteredTreeNodes} expandedPaths={expandedPaths} activePath={activeTreePath} onToggle={(path) => setExpandedPaths((current) => { const next = new Set(current); next.has(path) ? next.delete(path) : next.add(path); return next; })} onSelect={(path) => { setActiveTreePath(path); setPatchForm((current) => ({ ...current, filePath: path })); }} onOpenFile={openWorkspaceFile} onOpenFileWithDefault={openWorkspaceFileWithSystemDefault} /></div>;
 
     }
 
@@ -2827,6 +3000,24 @@ export function App() {
     }
     if (toolId === "pycharm") {
       return <span className="system-tool-logo jetbrains pycharm" aria-hidden="true">PC</span>;
+    }
+    const badges: Record<string, { className: string; text: string }> = {
+      word: { className: "office word", text: "W" },
+      excel: { className: "office excel", text: "X" },
+      powerpoint: { className: "office powerpoint", text: "P" },
+      outlook: { className: "office outlook", text: "O" },
+      "wps-writer": { className: "office wps", text: "W" },
+      "wps-et": { className: "office wps", text: "E" },
+      "wps-wpp": { className: "office wps", text: "P" },
+      acrobat: { className: "office acrobat", text: "A" },
+      notepad: { className: "office notepad", text: "N" },
+      notepadpp: { className: "office notepad", text: "N+" },
+      chrome: { className: "office chrome", text: "G" },
+      edge: { className: "office edge", text: "e" }
+    };
+    const badge = badges[toolId];
+    if (badge) {
+      return <span className={`system-tool-logo ${badge.className}`} aria-hidden="true">{badge.text}</span>;
     }
     return <span className="system-tool-logo visual-studio" aria-hidden="true">∞</span>;
   }
@@ -3038,6 +3229,9 @@ export function App() {
         displayUserName={displayUserName}
         displayUserEmail={displayUserEmail}
         displayUserPlan={displayUserPlan}
+        displayUserNickname={displayUserNickname}
+        displayUserBadges={displayUserBadges}
+        accountProfile={accountProfile}
         onAccountProfileChange={setAccountProfile}
         desktopPreferences={desktopPreferences}
         saveDesktopPreferences={saveDesktopPreferences}
@@ -3181,6 +3375,11 @@ export function App() {
         displayUserAvatar={displayUserAvatar}
         displayUserName={displayUserName}
         displayUserPlan={displayUserPlan}
+        displayUserNickname={displayUserNickname}
+        displayUserBadges={displayUserBadges}
+        accountProfile={accountProfile}
+        setAuthStatus={setAuthStatus}
+        onAccountProfileChange={setAccountProfile}
         showAccountMenu={showAccountMenu}
         setShowAccountMenu={setShowAccountMenu}
         setActiveSettingsSection={setActiveSettingsSection}
@@ -3190,6 +3389,7 @@ export function App() {
         appUpdateProgress={appUpdateProgress}
         appUpdateDiscoverOpen={appUpdateDiscoverOpen}
         appUpdateApplied={appUpdateApplied}
+        appUpdateAppliedHydrated={appUpdateAppliedHydrated}
         startDesktopAppUpdate={startDesktopAppUpdate}
         applyDesktopAppUpdate={applyDesktopAppUpdate}
         skipDesktopAppUpdate={skipDesktopAppUpdate}

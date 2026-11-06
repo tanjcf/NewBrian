@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#1A1A16"/>
+  <rect x="0" y="0" width="18" height="720" fill="#FAFADF"/>
+  <rect x="980" y="0" width="300" height="720" fill="#FAFADF" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#FAFADF" opacity=".35"/>
+  <text x="72" y="118" fill="#FAFADF" font-size="22" font-family="Microsoft YaHei, sans-serif">网页幻灯片</text>
+  <text x="72" y="320" fill="#FAFADF" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">Monochrome</text>
+  <text x="72" y="390" fill="#FAFADF" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">Ivory ledger paper with all-black type; Lora serif headlines, Jost body, no color at all.</text>
+  <rect x="72" y="430" width="160" height="8" fill="#FAFADF"/>
+  <text x="72" y="640" fill="#FAFADF" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">Anything that should feel like a hand-typeset ledger: user research synthesis, white papers, longform reports, academic and policy briefs, advisory deliverables, bilingual EN/CN reports. Equally good for tech, design, or brand decks that want their words to be the only thing on the page.</text>
+</svg>

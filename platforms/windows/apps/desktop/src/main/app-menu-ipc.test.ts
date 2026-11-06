@@ -108,6 +108,18 @@ test("controls desktop window state through one finite action policy", () => {
   windowPolicy.controlDesktopWindow(window, "close");
   assert.deepEqual(calls, ["maximize", "unmaximize", "minimize", "close"]);
   assert.deepEqual(windowPolicy.controlDesktopWindow(null, "close"), { ok: false });
-  assert.equal(windowPolicy.shouldHideWindowOnClose(false), false);
+  assert.equal(windowPolicy.shouldHideWindowOnClose(false), true);
   assert.equal(windowPolicy.shouldHideWindowOnClose(true), false);
+});
+
+test("uses custom HTML chrome instead of a Windows title-bar overlay", () => {
+  assert.deepEqual(windowPolicy.createFramelessDesktopWindowChrome(), { frame: false });
+  assert.equal("titleBarOverlay" in windowPolicy.createFramelessDesktopWindowChrome(), false);
+});
+
+test("picks the first live desktop window from mixed candidates", () => {
+  const dead = { isDestroyed: () => true, id: "dead" };
+  const live = { isDestroyed: () => false, id: "live" };
+  assert.equal(windowPolicy.resolveLiveDesktopWindow([null, dead, live]), live);
+  assert.equal(windowPolicy.resolveLiveDesktopWindow([undefined, dead]), null);
 });

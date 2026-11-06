@@ -2,10 +2,12 @@ import type { ReactNode } from "react";
 import {
   formatAppUpdateSuccessLine,
   formatAppUpdateVersionLine,
+  resolveAppUpdateDialogHeroVersion,
   resolveAppUpdateProgressLabel,
   resolveAppUpdateProgressTitle,
   type AppUpdateProgressPhase
 } from "./app-update-progress-copy";
+import { shouldCelebrateMilestoneUpgrade } from "./release-tour-policy";
 
 export type AppUpdateDialogMode = "discover" | "progress" | "success";
 
@@ -33,15 +35,19 @@ export interface AppUpdateDialogProps {
   onUpdateNow?: () => void;
   onRestartNow?: () => void;
   onAcknowledgeSuccess?: () => void;
+  onViewNewFeatures?: () => void;
 }
 
 function NotesBlock({ notes }: { notes?: string }) {
-  const text = String(notes || "").trim();
+  // Keep author line breaks; only trim outer edges so empty leading/trailing lines do not pad the card.
+  const text = String(notes || "").replace(/^\uFEFF/, "").replace(/^\n+|\n+$/g, "");
   if (!text) return null;
   return (
     <div className="app-update-notes">
       <strong>更新内容</strong>
-      <div className="app-update-notes-body">{text}</div>
+      <div className="app-update-notes-body" style={{ whiteSpace: "pre-wrap" }}>
+        {text}
+      </div>
     </div>
   );
 }
@@ -61,32 +67,59 @@ export function AppUpdateDialog(props: AppUpdateDialogProps): ReactNode {
     onSkip,
     onUpdateNow,
     onRestartNow,
-    onAcknowledgeSuccess
+    onAcknowledgeSuccess,
+    onViewNewFeatures
   } = props;
 
   if (mode === "success" && applied) {
+    const celebrate = shouldCelebrateMilestoneUpgrade(applied);
     return (
       <div className="app-update-dialog-backdrop" role="presentation" onMouseDown={() => onAcknowledgeSuccess?.()}>
         <section
-          className="app-update-dialog app-update-dialog-success"
+          className={`app-update-dialog app-update-dialog-success${celebrate ? " is-milestone" : ""}`}
           role="dialog"
           aria-modal="true"
           aria-label="更新成功"
           onMouseDown={(event) => event.stopPropagation()}
         >
+          {celebrate ? (
+            <div className="app-update-milestone-fx" aria-hidden="true">
+              <i /><i /><i /><i /><i /><i />
+            </div>
+          ) : null}
           <header className="app-update-dialog-head">
             <strong>更新成功!</strong>
             <button type="button" className="app-update-dialog-close" aria-label="关闭" onClick={() => onAcknowledgeSuccess?.()}>
               ×
             </button>
           </header>
-          <p className="app-update-version-hero">v{applied.toVersion}</p>
+          {celebrate ? (
+            <p className="app-update-version-hero app-update-version-hero-milestone">
+              {applied.fromVersion ? <span className="from">v{applied.fromVersion}</span> : null}
+              {applied.fromVersion ? <span className="arrow">→</span> : null}
+              <span className="to">v{applied.toVersion}</span>
+            </p>
+          ) : (
+            <p className="app-update-version-hero">v{applied.toVersion}</p>
+          )}
+          {celebrate ? <div className="app-update-success-check" aria-hidden="true">✓</div> : null}
           <p>{formatAppUpdateSuccessLine(applied)}</p>
           <NotesBlock notes={applied.notes || notes} />
           <div className="app-update-dialog-actions">
-            <button type="button" className="primary" onClick={() => onAcknowledgeSuccess?.()}>
-              我知道了
-            </button>
+            {celebrate ? (
+              <>
+                <button type="button" onClick={() => onAcknowledgeSuccess?.()}>
+                  开始使用
+                </button>
+                <button type="button" className="primary" onClick={() => onViewNewFeatures?.()}>
+                  查看新功能
+                </button>
+              </>
+            ) : (
+              <button type="button" className="primary" onClick={() => onAcknowledgeSuccess?.()}>
+                我知道了
+              </button>
+            )}
           </div>
         </section>
       </div>
@@ -102,9 +135,26 @@ export function AppUpdateDialog(props: AppUpdateDialogProps): ReactNode {
   const title = progress
     ? resolveAppUpdateProgressTitle(progress)
     : "发现新版本";
-  const version = String(progress?.latestVersion || latestVersion || "").trim();
   const current = String(progress?.currentVersion || currentVersion || "").trim();
+  const offered = String(progress?.latestVersion || latestVersion || "").trim();
+  const version = resolveAppUpdateDialogHeroVersion({
+    phase,
+    detail: progress?.detail,
+    latestVersion: offered,
+    currentVersion: current
+  });
   const bodyNotes = String(progress?.notes || notes || "").trim();
+  const versionLine = formatAppUpdateVersionLine({
+    currentVersion: current,
+    latestVersion: offered,
+    phase,
+    detail: progress?.detail
+  });
+  const errorDetail = String(progress?.detail || "").trim();
+  const hideDuplicateErrorDetail = isError
+    && Boolean(errorDetail)
+    && (errorDetail === versionLine
+      || /已是最新|没有可安装的更新|尚未发布更新包/.test(errorDetail));
 
   return (
     <div
@@ -134,7 +184,7 @@ export function AppUpdateDialog(props: AppUpdateDialogProps): ReactNode {
         </header>
 
         {version ? <p className="app-update-version-hero">v{version}</p> : null}
-        <p>{formatAppUpdateVersionLine({ currentVersion: current, latestVersion: version })}</p>
+        <p>{versionLine}</p>
 
         {isReady ? (
           <div className="app-update-ready-banner" role="status">
@@ -168,7 +218,9 @@ export function AppUpdateDialog(props: AppUpdateDialogProps): ReactNode {
           </div>
         ) : null}
 
-        {isError ? <p className="app-update-error">{progress?.detail}</p> : null}
+        {isError && errorDetail && !hideDuplicateErrorDetail ? (
+          <p className="app-update-error">{errorDetail}</p>
+        ) : null}
 
         <NotesBlock notes={bodyNotes} />
 

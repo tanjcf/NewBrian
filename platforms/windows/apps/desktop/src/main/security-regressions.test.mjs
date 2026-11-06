@@ -187,6 +187,22 @@ test("requires pre-package smoke cases before MSI packaging", () => {
   assert.match(packageScript, /preview-open-folder-smoke\.test\.ts/);
   assert.match(packageScript, /PREVIEW-FILE-MENU-SMOKE-001/);
   assert.match(packageScript, /preview-file-menu-smoke\.test\.ts/);
+  assert.match(packageScript, /SYSTEM-TOOLS-OFFICE-SMOKE-001/);
+  assert.match(packageScript, /system-tools-office-smoke\.test\.ts/);
+  assert.match(packageScript, /SYSTEM-TOOL-NATIVE-ICON-SMOKE-001/);
+  assert.match(packageScript, /system-tool-native-icon-smoke\.test\.ts/);
+  assert.match(packageScript, /PROJECT-DIRECTORY-SMOKE-001/);
+  assert.match(packageScript, /project-directory\.test\.ts/);
+  assert.match(packageScript, /DOCUMENT-SPECIALTY-OCR-SMOKE-001/);
+  assert.match(packageScript, /DOCUMENT-SPECIALTY-IMAGE-TO-PPT-SMOKE-001/);
+  assert.match(packageScript, /COMPOSER-HIDE-SPECIALTY-MODELS-SMOKE-001/);
+  assert.match(packageScript, /document-specialty-ocr-smoke\.test\.ts/);
+  assert.match(packageScript, /PERSIST-USER-ON-SEND-SMOKE-001/);
+  assert.match(packageScript, /persist-user-on-send-smoke\.test\.ts/);
+  assert.match(packageScript, /GPT-SUBSCRIPTION-QUOTA-402-SMOKE-001/);
+  assert.match(packageScript, /gpt-subscription-quota-402-smoke\.test\.ts/);
+  assert.match(packageScript, /SINGLE-INSTANCE-RESTORE-SMOKE-001/);
+  assert.match(packageScript, /single-instance-restore-smoke\.test\.ts/);
   assert.match(packageScript, /PREVIEW-EXPAND-SMOKE-001/);
   assert.match(packageScript, /preview-expand-smoke\.test\.ts/);
   assert.match(packageScript, /PREVIEW-STALE-RELOAD-SMOKE-001/);
@@ -207,8 +223,13 @@ test("requires pre-package smoke cases before MSI packaging", () => {
   assert.match(packageScript, /PROJECT-REORDER-SMOKE-001/);
   assert.match(packageScript, /THREAD-PIN-SMOKE-001/);
   assert.match(packageScript, /sidebar-layout-smoke\.test\.ts/);
+  assert.match(packageScript, /ACCOUNT-PET-TOGGLE-SMOKE-001/);
+  assert.match(packageScript, /DESKTOP-PET-HOST-SMOKE-001/);
+  assert.match(packageScript, /desktop-pet-host-smoke\.test\.ts/);
   assert.match(packageScript, /CHAT-TEXT-JITTER-SMOKE-001/);
   assert.match(packageScript, /chat-text-jitter-smoke\.test\.ts/);
+  assert.match(packageScript, /CHAT-TEXT-OVERLAP-SMOKE-001/);
+  assert.match(packageScript, /chat-text-overlap-smoke\.test\.ts/);
   assert.match(packageScript, /CHAT-INPUT-HISTORY-ORDER-SMOKE-001/);
   assert.match(packageScript, /chat-input-history-order-smoke\.test\.ts/);
   assert.match(packageScript, /CHAT-NEW-INPUT-REPEAT-SMOKE-001/);
@@ -235,6 +256,19 @@ test("requires pre-package smoke cases before MSI packaging", () => {
   assert.match(packageScript, /sms-login-code-smoke\.test\.ts/);
   assert.match(packageScript, /AUTOMATION-HISTORY-RUN-SMOKE-001/);
   assert.match(packageScript, /automation-history-run-smoke\.test\.ts/);
+  assert.match(packageScript, /GOAL-COMPLETED-CARD-ANCHOR-SMOKE-001/);
+  assert.match(packageScript, /LOGIN-FAILURE-PROMPT-SMOKE-001/);
+  assert.match(packageScript, /AUTOMATION-DEDICATED-THREAD-SMOKE-001/);
+  assert.match(packageScript, /NSIS-SILENT-UPGRADE-SMOKE-001/);
+  assert.match(packageScript, /installer-nsh-silent-upgrade\.test\.cjs/);
+  assert.match(packageScript, /APP-UPDATE-SILENT-UPGRADE-SMOKE-001/);
+  assert.match(packageScript, /app-update-silent-upgrade-smoke\.test\.ts/);
+  assert.match(packageScript, /APP-UPDATE-SKIP-CANCEL-SMOKE-001/);
+  assert.match(packageScript, /app-update-skip-cancel-smoke\.test\.ts/);
+  assert.match(packageScript, /APP-UPDATE-VERIFY-NOTICE-SMOKE-001/);
+  assert.match(packageScript, /app-update-verify-notice-smoke\.test\.ts/);
+  assert.match(packageScript, /APP-UPDATE-SKIP-PROMPT-SMOKE-001/);
+  assert.match(packageScript, /app-update-progress-copy\.test\.ts/);
   assert.match(packageScript, /Pre-package smoke \$\(\$smoke\.Id\) failed\. Packaging stopped\./);
 });
 
@@ -284,7 +318,9 @@ test("selects, discloses, and fully injects skills for every model turn", () => 
 
 test("persists reconciled model context before exposing it to the task runtime", () => {
   assert.match(modelChatServiceSource, /this\.dependencies\.prepareContext\(\{/);
+  assert.match(modelChatServiceSource, /this\.dependencies\.persistIncomingUserTurn\(/);
   assert.doesNotMatch(source, /reconcileThreadMessages\(/);
+  assert.match(modelChatContextServiceSource, /persistIncomingUserTurn\(/);
   assert.match(modelChatContextServiceSource, /reconcileThreadMessages\(/);
   assert.match(modelChatContextServiceSource, /compactThreadMessages\(/);
   assert.match(

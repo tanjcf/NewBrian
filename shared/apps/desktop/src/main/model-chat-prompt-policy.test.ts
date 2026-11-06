@@ -63,15 +63,55 @@ test("non-music scenes still require bare music_generate in media policy", () =>
   assert.doesNotMatch(prompt, /Music scene Tools \(mandatory\)/);
 });
 
-test("buildModelChatSystemPrompt injects Auto orchestrator role for heavy tasks", () => {
+test("buildModelChatSystemPrompt injects Auto main-loop role for heavy tasks", () => {
   const prompt = buildModelChatSystemPrompt({
     ...baseInput,
     autoMode: true,
     autoTaskClass: "code",
     latestUserRequest: "修复整个项目的 TypeScript 编译错误并补测试"
   });
-  assert.match(prompt, /Auto mode \(orchestrator\)/i);
-  assert.match(prompt, /agent\.delegate/);
+  assert.match(prompt, /Auto mode \(main-loop-first\)/i);
+  assert.doesNotMatch(prompt, /Auto mode \(orchestrator\)/i);
+  assert.doesNotMatch(prompt, /【Auto 编排约束】/);
+});
+
+test("buildModelChatSystemPrompt lists non-PM skill references by name only", () => {
+  const prompt = buildModelChatSystemPrompt({
+    ...baseInput,
+    loadedSkills: [{
+      name: "writing-style",
+      description: "仿写规范",
+      instructions: "# Writing Style\nFollow the user's tone.",
+      instructionPath: "C:/proj/.newbrain/skills/writing-style/SKILL.md",
+      referenceContents: [
+        { name: "examples.md", content: "SECRET_REFERENCE_BODY_SHOULD_NOT_APPEAR" }
+      ]
+    }]
+  });
+  assert.match(prompt, /<skill name="writing-style">/);
+  assert.match(prompt, /Follow the user's tone/);
+  assert.match(prompt, /names only/i);
+  assert.match(prompt, /- examples\.md/);
+  assert.doesNotMatch(prompt, /SECRET_REFERENCE_BODY_SHOULD_NOT_APPEAR/);
+  assert.doesNotMatch(prompt, /--- examples\.md ---/);
+});
+
+test("buildModelChatSystemPrompt still injects project-manager preference references", () => {
+  const prompt = buildModelChatSystemPrompt({
+    ...baseInput,
+    loadedSkills: [{
+      name: "demo-project-manager",
+      description: "项目经理",
+      instructions: "# Project Manager\nTrack durable prefs.",
+      instructionPath: "C:/proj/.newbrain/skills/demo-project-manager/SKILL.md",
+      referenceContents: [
+        { name: "user-output-rules.md", content: "- Prefer short titles." }
+      ]
+    }]
+  });
+  assert.match(prompt, /<skill name="demo-project-manager">/);
+  assert.match(prompt, /--- user-output-rules\.md ---/);
+  assert.match(prompt, /Prefer short titles/);
 });
 
 test("buildModelChatSystemPrompt injects Auto companion role for short chat", () => {

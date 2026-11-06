@@ -25,10 +25,34 @@ export type ExpertCatalogCard = {
 const CATEGORY_LABELS: Record<string, string> = {
   "01-ProductDesign": "产品设计",
   "02-Engineering": "技术工程",
+  "03-GameSpatial": "游戏空间",
   "04-DataAI": "数据智能",
   "06-ContentCreative": "内容创作",
   "08-FinanceInvestment": "金融投资",
-  "12-IndustryConsultant": "行业顾问"
+  "09-OperationsHR": "运维值班",
+  "11-SecurityCompliance": "安全合规",
+  "12-IndustryConsultant": "行业顾问",
+  "13-UIDesign": "界面设计",
+  "14-Frontend": "前端开发",
+  "15-Image": "图像",
+  "16-Video": "视频",
+  "17-Audio": "音频",
+  "18-Motion": "动效",
+  "19-Slides": "演示文稿",
+  "20-Docs": "文档报告",
+  "21-DataViz": "数据可视化",
+  "22-Marketing": "营销增长",
+  "23-Automation": "自动化工作流",
+  "24-Integration": "平台集成",
+  "25-Accessibility": "无障碍",
+  "26-Landing": "落地页",
+  "27-Dashboard": "分析仪表",
+  "28-General": "通用",
+  "29-Enterprise": "企业消费",
+  "30-DesignProduction": "设计生产",
+  "31-InfraCloud": "基建与云",
+  "32-DevTools": "开发工具",
+  "33-AiStyle": "AI"
 };
 
 /** Catalog, install, and an explicit "使用" handoff. Model-side expert.summon still requires a confirmed plan. */
@@ -90,7 +114,7 @@ export function ExpertsMarketplace({
   }, [available, query, category, view]);
 
   const selected = available.find((item) => item.id === selectedId) || null;
-  const source = (item: ExpertCatalogCard) => item.id.startsWith("nuwa-") ? "女娲 Nuwa" : item.id.startsWith("agency-") ? "Agency Agents" : item.id.startsWith("game-studios") ? "Game Studios" : "BRAIN";
+  const source = (item: ExpertCatalogCard) => item.id.startsWith("garden-") || item.id.startsWith("desktop-") ? "SkillHub" : item.id.startsWith("nuwa-") ? "女娲 Nuwa" : item.id.startsWith("agency-") ? "Agency Agents" : item.id.startsWith("game-studios") ? "Game Studios" : "BRAIN";
 
   const install = async (expert: ExpertCatalogCard) => {
     if (!window.newbrain?.installExpert) return;
@@ -157,7 +181,7 @@ export function ExpertsMarketplace({
         <label className="experts-search"><SidebarIcon name="search" /><input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索专家、标签或能力"
+          placeholder="搜索 SkillHub 技能、专家或插件"
           aria-label="搜索专家"
         /></label>
         <span className="experts-result-count">{visible.length} 位{view === "installed" ? "已安装" : "可用"}专家</span>

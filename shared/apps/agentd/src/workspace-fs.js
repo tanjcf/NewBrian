@@ -174,7 +174,8 @@ async function canonicalizeMissingSuffix(target) {
 
 /**
  * Resolve a tool path that must stay inside the attached workspace.
- * Absolute paths are allowed only when they resolve under the workspace root.
+ * Absolute paths are allowed only when they resolve under the workspace root,
+ * unless allowOutsideWorkspace is set (read/search after policy ask).
  */
 export async function resolveSafeWorkspacePath(workspacePath, targetPath, options = {}) {
   const fieldName = options.fieldName || "path";
@@ -185,7 +186,8 @@ export async function resolveSafeWorkspacePath(workspacePath, targetPath, option
     ? path.resolve(requested)
     : path.resolve(workspace, requested);
   target = await canonicalizeMissingSuffix(target);
-  if (target !== workspace && !target.startsWith(`${workspace}${path.sep}`)) {
+  const outsideWorkspace = target !== workspace && !target.startsWith(`${workspace}${path.sep}`);
+  if (outsideWorkspace && !options.allowOutsideWorkspace) {
     throw new Error("Tool target must stay inside the attached workspace.");
   }
   try {
@@ -196,23 +198,28 @@ export async function resolveSafeWorkspacePath(workspacePath, targetPath, option
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
   }
-  let ancestor = path.dirname(target);
-  while (ancestor !== workspace) {
-    try {
-      const realAncestor = await fs.realpath(ancestor);
-      if (realAncestor !== workspace && !realAncestor.startsWith(`${workspace}${path.sep}`)) {
-        throw new Error("Tool target resolves outside the attached workspace.");
+  if (!outsideWorkspace) {
+    let ancestor = path.dirname(target);
+    while (ancestor !== workspace) {
+      try {
+        const realAncestor = await fs.realpath(ancestor);
+        if (realAncestor !== workspace && !realAncestor.startsWith(`${workspace}${path.sep}`)) {
+          throw new Error("Tool target resolves outside the attached workspace.");
+        }
+        break;
+      } catch (error) {
+        if (error?.code !== "ENOENT") throw error;
+        ancestor = path.dirname(ancestor);
       }
-      break;
-    } catch (error) {
-      if (error?.code !== "ENOENT") throw error;
-      ancestor = path.dirname(ancestor);
     }
   }
   return {
     workspace,
     target,
-    relativePath: toRelativeWorkspacePath(workspace, target)
+    relativePath: outsideWorkspace
+      ? target.split(path.sep).join("/")
+      : toRelativeWorkspacePath(workspace, target),
+    outsideWorkspace
   };
 }
 
@@ -324,7 +331,11 @@ function truncateByLinesAndBytes(lines, maxLines, maxBytes) {
 
 /** Read a workspace file with optional 1-based offset/limit line window. */
 export async function readWorkspaceFile(workspacePath, input = {}) {
-  const resolved = await resolveSafeWorkspacePath(workspacePath, input.path, { fieldName: "path" });
+  // Outside absolute paths are policy-gated (ask). Writes keep the hard boundary.
+  const resolved = await resolveSafeWorkspacePath(workspacePath, input.path, {
+    fieldName: "path",
+    allowOutsideWorkspace: true
+  });
   let buffer;
   try {
     buffer = await fs.readFile(resolved.target);

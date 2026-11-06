@@ -43,16 +43,25 @@ function toRelativeWorkspacePath(workspacePath, targetPath) {
   return path.relative(workspacePath, targetPath).split(path.sep).join("/");
 }
 
-export function resolveSearchRoot(workspacePath, searchPath = "") {
+export function resolveSearchRoot(workspacePath, searchPath = "", options = {}) {
   const normalizedPath = String(searchPath ?? "").trim().replace(/\\/g, "/");
   const searchRoot = normalizedPath
     ? path.resolve(workspacePath, normalizedPath.replace(/\//g, path.sep))
-    : workspacePath;
+    : path.resolve(workspacePath);
   const workspaceRoot = path.resolve(workspacePath);
-  if (searchRoot !== workspaceRoot && !searchRoot.startsWith(`${workspaceRoot}${path.sep}`)) {
+  const outsideWorkspace = searchRoot !== workspaceRoot
+    && !searchRoot.startsWith(`${workspaceRoot}${path.sep}`);
+  // Read/search tools may target absolute roots outside the attached workspace after policy ask.
+  // Mutating file tools keep a hard workspace boundary elsewhere.
+  if (outsideWorkspace && options.allowOutsideWorkspace === false) {
     throw new Error("path must stay inside the attached workspace.");
   }
-  return { searchRoot, workspaceRoot, searchPath: normalizedPath || "." };
+  return {
+    searchRoot,
+    workspaceRoot,
+    searchPath: normalizedPath || ".",
+    outsideWorkspace
+  };
 }
 
 export function globPatternToRegExp(pattern = "") {
@@ -155,7 +164,8 @@ function buildContentMatcher(pattern, { literal = false, ignoreCase = false } = 
   };
 }
 
-async function walkWorkspaceFiles(workspacePath, searchRoot, maxDepth, visitFile) {
+async function walkWorkspaceFiles(workspacePath, searchRoot, maxDepth, visitFile, options = {}) {
+  const outsideWorkspace = Boolean(options.outsideWorkspace);
   async function walk(currentPath, depth, relativePrefix) {
     let directoryEntries;
     try {
@@ -166,25 +176,28 @@ async function walkWorkspaceFiles(workspacePath, searchRoot, maxDepth, visitFile
     for (const entry of directoryEntries) {
       if (shouldSkipEntry(entry.name)) continue;
       const absolutePath = path.join(currentPath, entry.name);
-      const relativePath = relativePrefix ? `${relativePrefix}/${entry.name}` : entry.name;
+      const relativeFromRoot = relativePrefix ? `${relativePrefix}/${entry.name}` : entry.name;
       if (entry.isDirectory()) {
         if (depth + 1 > maxDepth) continue;
-        const stop = await walk(absolutePath, depth + 1, relativePath);
+        const stop = await walk(absolutePath, depth + 1, relativeFromRoot);
         if (stop) return true;
         continue;
       }
       if (!entry.isFile()) continue;
+      const reportedPath = outsideWorkspace
+        ? absolutePath.split(path.sep).join("/")
+        : toRelativeWorkspacePath(workspacePath, absolutePath);
       const stop = await visitFile({
         absolutePath,
         entryName: entry.name,
-        relativePath: toRelativeWorkspacePath(workspacePath, absolutePath),
-        relativeFromRoot: relativePath.replace(/\\/g, "/")
+        relativePath: reportedPath,
+        relativeFromRoot: relativeFromRoot.replace(/\\/g, "/")
       });
       if (stop) return true;
     }
     return false;
   }
-  const relativePrefix = searchRoot === path.resolve(workspacePath)
+  const relativePrefix = outsideWorkspace || searchRoot === path.resolve(workspacePath)
     ? ""
     : toRelativeWorkspacePath(workspacePath, searchRoot);
   await walk(searchRoot, 0, relativePrefix);
@@ -193,7 +206,7 @@ async function walkWorkspaceFiles(workspacePath, searchRoot, maxDepth, visitFile
 export async function globWorkspaceFiles(workspacePath, options = {}) {
   const pattern = String(options.pattern ?? "").trim();
   if (!pattern) throw new Error("pattern is required.");
-  const { searchRoot, searchPath } = resolveSearchRoot(workspacePath, options.searchPath);
+  const { searchRoot, searchPath, outsideWorkspace } = resolveSearchRoot(workspacePath, options.searchPath);
   const maxHits = clampLimit(options.maxHits, MAX_GLOB_HITS, MAX_GLOB_HITS);
   const maxDepth = clampLimit(options.maxDepth, MAX_SEARCH_DEPTH, MAX_SEARCH_DEPTH);
   const nameRe = options.namePattern ? new RegExp(String(options.namePattern), "i") : null;
@@ -217,15 +230,15 @@ export async function globWorkspaceFiles(workspacePath, options = {}) {
       return true;
     }
     return false;
-  });
+  }, { outsideWorkspace });
 
-  return { paths, truncated, maxHits, maxDepth, searchPath, pattern };
+  return { paths, truncated, maxHits, maxDepth, searchPath, pattern, outsideWorkspace };
 }
 
 export async function grepWorkspaceFiles(workspacePath, options = {}) {
   const pattern = String(options.pattern ?? "").trim();
   if (!pattern) throw new Error("pattern is required.");
-  const { searchRoot, searchPath } = resolveSearchRoot(workspacePath, options.searchPath);
+  const { searchRoot, searchPath, outsideWorkspace } = resolveSearchRoot(workspacePath, options.searchPath);
   const maxHits = clampLimit(options.maxHits, MAX_GREP_HITS, MAX_GREP_HITS);
   const maxDepth = clampLimit(options.maxDepth, MAX_SEARCH_DEPTH, MAX_SEARCH_DEPTH);
   const context = Math.max(0, Number(options.context) || 0);
@@ -298,7 +311,7 @@ export async function grepWorkspaceFiles(workspacePath, options = {}) {
       return true;
     }
     return false;
-  });
+  }, { outsideWorkspace });
 
   return {
     matches,
@@ -308,7 +321,8 @@ export async function grepWorkspaceFiles(workspacePath, options = {}) {
     maxDepth,
     searchPath,
     pattern,
-    glob: options.glob || undefined
+    glob: options.glob || undefined,
+    outsideWorkspace
   };
 }
 

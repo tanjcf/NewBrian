@@ -9,7 +9,7 @@ import { parseShowAppMenuInput } from "./app-menu-contract.js";
 type MaybePromise<T> = T | Promise<T>;
 
 interface WindowIpcServices {
-  control: (action: WindowControlAction) => MaybePromise<{ ok: boolean }>;
+  control: (action: WindowControlAction, sender: WebContents) => MaybePromise<{ ok: boolean }>;
   showInputContextMenu: (sender: WebContents) => MaybePromise<{ ok: boolean }>;
   showAppMenu: (sender: WebContents, input: ShowAppMenuInput) => MaybePromise<{ ok: boolean }>;
 }
@@ -23,8 +23,8 @@ function parseWindowAction(input: unknown): WindowControlAction {
 
 /** Register native window commands behind a finite action contract. */
 export function registerWindowIpcHandlers(services: WindowIpcServices) {
-  ipcMain.handle(desktopIpcChannels.window.control, (_event, action: unknown) =>
-    services.control(parseWindowAction(action))
+  ipcMain.handle(desktopIpcChannels.window.control, (event, action: unknown) =>
+    services.control(parseWindowAction(action), event.sender)
   );
   ipcMain.handle(desktopIpcChannels.window.showInputContextMenu, (event) =>
     services.showInputContextMenu(event.sender)

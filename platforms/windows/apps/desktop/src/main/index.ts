@@ -20,6 +20,7 @@ import type {
   DesktopAgreementConfig,
   DesktopAuthChangeEmailInput,
   DesktopAuthChangePasswordInput,
+  DesktopAuthUpdateProfileInput,
   DesktopAuthLoginInput,
   DesktopAuthSendCodeInput,
   DesktopAuthStatus,
@@ -54,6 +55,10 @@ import type {
 } from "@codex-forge/protocol";
 import { desktopIpcChannels, isBrainWorkspaceKey } from "@codex-forge/protocol";
 import { normalizeDesktopBillingPayload } from "./desktop-billing-policy.js";
+import {
+  isTempNsisOldInstallPath,
+  resolveCanonicalNewBrainExecutable
+} from "./desktop-install-path.js";
 import { buildWalletPaymentUrl } from "./wallet-payment-url.js";
 import {
   createBootstrapTaskDefinitions,
@@ -86,6 +91,7 @@ import {
   buildDesktopAuthAccountFromApi,
   buildDesktopAuthUser,
   buildDesktopAuthUserFromApi,
+  keepStoredIdentityAvatar,
   createCookieHeaderFromSetCookie,
   extractDesktopAuthErrorMessage,
   isRetryableModelGatewayError,
@@ -134,6 +140,8 @@ import { DataRuntimeService } from "./data-runtime-service.js";
 import { registerDataImportIpc } from "./data-import-ipc.js";
 import { QuantSimulationService } from "./quant-simulation-service.js";
 import { QuantSkillPackageService } from "./quant-skill-package-service.js";
+import { QuantRadarService } from "./quant-radar-service.js";
+import { quantStrategyRulesInputSchema, type QuantStrategyRules } from "./quant-strategy-rules.js";
 import { resolveBrainMarketDataUrl } from "./brain-market-data-url.js";
 import { QuantStrategyScheduler } from "./quant-strategy-scheduler.js";
 import { FlowScheduler } from "./flow-scheduler.js";
@@ -143,6 +151,8 @@ import { DesktopSecretVault } from "./desktop-secret-vault.js";
 import { createRememberedLoginStore } from "./remembered-login-store.js";
 import { CustomModelEndpointStore } from "./custom-model-endpoint-store.js";
 import { registerCustomModelEndpointIpc } from "./custom-model-endpoint-ipc.js";
+import { createDesktopPetService } from "./desktop-pet-service.js";
+import { registerDesktopPetIpc } from "./desktop-pet-ipc.js";
 import { isCustomModelSelection } from "../shared/custom-model-endpoint.js";
 import {
   resolveEffectiveGatewayBaseUrl,
@@ -156,6 +166,7 @@ import {
   extractChatEnvelopeFromSse,
   extractResponsesEnvelope,
   extractResponsesEnvelopeFromSse,
+  sseTerminalFailureMessage,
   formatModelGatewayError,
   formatModelNetworkError,
   formatToolDefinitions,
@@ -229,6 +240,10 @@ import {
   resolveInternalChatPath
 } from "./internal-chat-workspace.js";
 import { planAutomationThreadTarget } from "../shared/automation-thread-recovery.js";
+import {
+  automationDedicatedThreadTitle,
+  automationNeedsDedicatedThread
+} from "../shared/automation-dedicated-thread.js";
 import { moveThreadBetweenProjects } from "../shared/sidebar-layout.js";
 import { ensureInternalChatWorkspaceCatalog } from "./internal-chat-workspace-catalog-service.js";
 import { ensureWorkspaceCatalogConda as ensureWorkspaceCatalogCondaValue } from "./workspace-catalog-conda-service.js";
@@ -264,6 +279,10 @@ import {
 } from "./media-generation-turn.js";
 import { extractMediaUrlsFromResult } from "./media-generation-gateway.js";
 import { executeWithMediaAuthenticationRetry } from "./media-auth-retry.js";
+import {
+  assertModelAllowsChatCompletions,
+  executeDocumentSpecialtyTurn
+} from "./document-specialty-turn.js";
 import { finalizeSceneVideoShot } from "./brain-scene-media-generation.js";
 import { resolveSceneMediaModel } from "./resolve-scene-media-model.js";
 import { brainVideoCanvasSize } from "@codex-forge/protocol/brain-video-runtime";
@@ -274,7 +293,8 @@ import {
 } from "./turn-image-resolution.js";
 import {
   isModelAutoSelection,
-  isVisionCapableModel
+  isVisionCapableModel,
+  projectComposerVisibleModelSelection
 } from "./model-auto-router.js";
 import { runGitUtf8 } from "./git-command.js";
 import { runBoundedExtractor } from "./bounded-extractor.js";
@@ -400,7 +420,7 @@ import { ModelChatGoalService, type ModelChatGoalSession } from "./model-chat-go
 import { selectModelChatSkills } from "./model-chat-skill-policy.js";
 import { ModelChatSkillService } from "./model-chat-skill-service.js";
 import { buildModelChatSystemPrompt } from "./model-chat-prompt-policy.js";
-import { searchSceneKnowledge } from "./scene-knowledge.js";
+import { loadDocumentSceneKnowledgeText } from "./scene-knowledge.js";
 import { loadProjectOsInstruction } from "./project-os-prompt-policy.js";
 import { ModelChatContextService } from "./model-chat-context-service.js";
 import { ModelChatEventProjector } from "./model-chat-event-projector.js";
@@ -437,6 +457,7 @@ import {
   createDefaultDesktopPreferences,
   normalizeDesktopPreferencesValue
 } from "./desktop-preferences-config.js";
+import { allocateBlankProjectPath, normalizeProjectDirectory, projectPathsEqual, suggestProjectDirectory } from "./project-directory.js";
 import { applyLoginItemSettings } from "./login-item-settings.js";
 import { deliverStartupDailyBriefing, setDailyBriefingChatHost } from "./daily-briefing-delivery.js";
 import {
@@ -446,12 +467,15 @@ import {
   canContinueThinkingWithMessages,
   extractResponsesText,
   extractResponsesTextFromSse,
+  isAlwaysThinkingEffortRejection,
+  isAlwaysThinkingIdentity,
+  isOpenAiCodexIdentity,
   shouldRetryModelRequestWithoutThinking,
   requiresThinkingWireProtocol,
   resolveGatewayBaseUrl,
   resolveGatewayOrigin,
 } from "./model-gateway-protocol.js";
-import { resolveDevE2eBearerToken, selectModelRequestAuth } from "./model-request-auth-policy.js";
+import { resolveDevE2eBearerToken, selectGatewayModelRequestAuth, selectModelRequestAuth } from "./model-request-auth-policy.js";
 import { readModelResponseBody } from "./model-response-stream.js";
 import {
   normalizeMcpServer as normalizeMcpServerConfig,
@@ -480,9 +504,11 @@ import {
   canRetryRendererLoad,
   computeDesktopWindowBounds,
   controlDesktopWindow,
+  createFramelessDesktopWindowChrome,
   createRendererLoadAttempt,
   createRendererUrlCandidates,
   recordRendererCrash,
+  resolveLiveDesktopWindow,
   shouldHideWindowOnClose
 } from "./desktop-window-policy.js";
 import { DesktopTrayService } from "./desktop-tray-service.js";
@@ -544,8 +570,10 @@ import {
   readExpertRegistry,
   resolveSummonedExpert as resolveSummonedExpertCore,
   setExpertEnabled,
+  setSkillHubDesktopClient,
   summonExpertToThread as summonExpertToThreadCore
 } from "./expert-marketplace.js";
+import { defaultSkillHubOrigin, SkillHubDesktopClient } from "./skillhub-desktop-client.js";
 import { isExpertAvailableInWorkspace } from "../shared/expert-workspace-policy";
 import { registerGardenRuntimeTools } from "./garden-runtime-tools";
 import { registerExpertMarketplaceIpcHandlers } from "./expert-marketplace-ipc.js";
@@ -758,6 +786,18 @@ const customModelEndpointStore = new CustomModelEndpointStore(
   join(workspaceStateRoot, "credentials", "custom-model-endpoints"),
   safeStorage
 );
+const desktopPetService = createDesktopPetService();
+desktopPetService.attachCloud({
+  getAccessToken: async () => (await readDesktopAuthState())?.access_token?.trim() || "",
+  refreshAccessToken: () => refreshDesktopAccessTokenForGateway(),
+  getAuthUserId: async () => (await readDesktopAuthState())?.user?.id?.trim() || "",
+  readGatewayOrigin: () => readGatewayOrigin(),
+  authHeaders: (token) => createDesktopAuthHeaders({
+    accessToken: token,
+    device: collectDesktopDeviceFingerprint()
+  })
+});
+let lastAppliedPetEnabled: boolean | undefined;
 const policyRulesPath = join(workspaceStateRoot, "rules", "default.rules.json");
 const desktopProfileRoot = join(workspacePath, ".desktop-profile");
 const desktopAuthStatePath = join(workspaceStateRoot, "desktop-auth.json");
@@ -868,6 +908,27 @@ const defaultGatewayBaseUrl = app.isPackaged
   : "http://127.0.0.1:8790/v1";
 const dashboardPath = "/api/dashboard";
 const processUuid = randomUUID();
+// NSIS --updated can leave a Temp\\nsm*\\old-install copy running. If that copy
+// holds the single-instance lock, Desktop shortcuts to the real install appear dead.
+if (
+  app.isPackaged
+  && process.platform === "win32"
+  && isTempNsisOldInstallPath(process.execPath)
+) {
+  const canonical = resolveCanonicalNewBrainExecutable({
+    execPath: process.execPath,
+    localAppData: process.env.LOCALAPPDATA
+  });
+  if (canonical) {
+    spawn(canonical, [], {
+      detached: true,
+      stdio: "ignore",
+      cwd: dirname(canonical)
+    }).unref();
+  }
+  app.quit();
+  process.exit(0);
+}
 // Acquire process ownership before opening or migrating any shared SQLite database.
 const singleInstanceLockAcquired = process.env.NEWBRAIN_E2E_REMOTE_DEBUG_PORT
   ? true
@@ -1015,6 +1076,12 @@ const desktopWebSearchClient = new DesktopWebSearchClient({
     accessToken,
     device: collectDesktopDeviceFingerprint()
   })
+});
+setSkillHubDesktopClient(new SkillHubDesktopClient({
+  readOrigin: async () => defaultSkillHubOrigin(),
+  readAccessToken: async () => (await readDesktopAuthState())?.access_token?.trim() || ""
+}), {
+  cacheDir: () => join(app.getPath("userData"), "skillhub-cache")
 });
 const opsMarketDataUrl = resolveBrainMarketDataUrl();
 const quantSimulationService = new QuantSimulationService(
@@ -1289,8 +1356,22 @@ function resolveDesktopNativeImage() {
     return nativeImage.createEmpty();
   }
 }
+function resolveOwnedMainWindow(sender?: Electron.WebContents | null) {
+  const fromSender = sender && !sender.isDestroyed() ? BrowserWindow.fromWebContents(sender) : null;
+  const focused = BrowserWindow.getFocusedWindow();
+  const resolved = resolveLiveDesktopWindow([
+    fromSender && fromSender !== previewWindowRef ? fromSender : null,
+    mainWindowRef,
+    focused && focused !== previewWindowRef ? focused : null,
+    ...BrowserWindow.getAllWindows().filter((item) => item !== previewWindowRef)
+  ]);
+  if (resolved && (!mainWindowRef || mainWindowRef.isDestroyed())) {
+    mainWindowRef = resolved;
+  }
+  return resolved;
+}
 function showMainWindow() {
-  const window = mainWindowRef && !mainWindowRef.isDestroyed() ? mainWindowRef : createMainWindow();
+  const window = resolveOwnedMainWindow() ?? createMainWindow();
   if (window.isMinimized()) window.restore();
   window.show();
   window.focus();
@@ -1301,6 +1382,8 @@ function createDesktopTray() {
     readWorkspaces: async () => (await readWorkspaceCatalog()).workspaces, showWindow: () => { showMainWindow(); },
     openThread: async (workspaceId, threadId) => { const snapshot = await activateWorkspaceThread({ workspaceId, threadId }); showMainWindow().webContents.send(desktopIpcChannels.events.snapshotUpdate, snapshot); },
     createTask: () => { void showMainWindow().webContents.executeJavaScript(`document.querySelector('[data-testid="new-chat-button"]')?.click()`, true); },
+    showPet: () => desktopPetService.show(),
+    hidePet: () => desktopPetService.hide(),
     quit: () => { explicitQuitRequested = true; app.quit(); }
   });
   return trayService.create();
@@ -1321,13 +1404,11 @@ const mobileBridgeService = new MobileBridgeService({
   onAction: (action) => mainWindowRef?.webContents.send(desktopIpcChannels.mobile.action, action)
 });
 // E2E renderers use an isolated debug port and must not terminate against the user's desktop instance.
+// Second launch (desktop/taskbar shortcut while tray-resident) must raise the same window —
+// same Codex-style single-instance focus, including recreate if the BrowserWindow was gone.
 if (singleInstanceLockAcquired) {
   app.on("second-instance", () => {
-    const window = mainWindowRef;
-    if (!window || window.isDestroyed()) return;
-    if (window.isMinimized()) window.restore();
-    window.show();
-    window.focus();
+    showMainWindow();
   });
 }
 let registeredPopupShortcut = "";
@@ -1395,7 +1476,12 @@ const agentHostClient = new AgentHostClient({
   onToolRequest: (input) => agentHostLoopBridge.handleToolRequest(input) as never,
   onEvent: (event) => {
     if (event.event === "agent.event") return agentHostLoopBridge.handleHostEvent(event.payload as never);
-    if (event.event !== "terminal.update" || !mainWindowRef || mainWindowRef.isDestroyed()) return;
+    if (!mainWindowRef || mainWindowRef.isDestroyed()) return;
+    if (event.event === "terminal.data") {
+      mainWindowRef.webContents.send(desktopIpcChannels.terminal.data, event.payload as { chunk: string });
+      return;
+    }
+    if (event.event !== "terminal.update") return;
     mainWindowRef.webContents.send(desktopIpcChannels.terminal.update, event.payload as unknown as TerminalSessionSnapshot);
   }
 });
@@ -1857,6 +1943,7 @@ async function writeDesktopAuthState(state: PersistedDesktopAuthState | null) {
   await ensureDirectory(dirname(desktopAuthStatePath));
   if (!state) {
     await safeUnlink(desktopAuthStatePath);
+    desktopPetService.notifyLoggedOut();
     return;
   }
   const payload = {
@@ -1867,6 +1954,24 @@ async function writeDesktopAuthState(state: PersistedDesktopAuthState | null) {
     last_synced_at: state.last_synced_at || nowIso()
   };
   await writeTextAtomically(desktopAuthStatePath, `${JSON.stringify(payload, null, 2)}\n`);
+  if (state.access_token?.trim()) desktopPetService.notifyAuthenticated();
+}
+async function keepIdentityWhileClearingSession(persisted: PersistedDesktopAuthState | null) {
+  const avatar = keepStoredIdentityAvatar(persisted?.user?.avatar, "");
+  const nickname = persisted?.user?.nickname?.trim() || "";
+  if (!avatar && !nickname) {
+    await writeDesktopAuthState(null);
+    return;
+  }
+  await writeDesktopAuthState({
+    mode: persisted?.mode || "desktop_token",
+    user: {
+      email: persisted?.user?.email,
+      display_name: persisted?.user?.display_name,
+      nickname,
+      avatar
+    }
+  });
 }
 async function syncAuthenticatedDesktopControlPlane(): Promise<DesktopControlPlaneState> {
   try {
@@ -2051,15 +2156,21 @@ async function readAuthorizedDesktopModelConfig(candidate?: Partial<ModelConfig>
       }
     }
   });
-  const requestedAuto = effectiveConfig.model.trim().toLowerCase() === "auto";
-  const selected = requestedAuto
-    ? availableModels[0]
-    : availableModels.find(
-      (item) => item.model.toLowerCase() === effectiveConfig.model.toLowerCase()
-    ) ?? availableModels[0];
-  const selectedReview = availableModels.find((item) => item.model.toLowerCase() === effectiveConfig.reviewModel.toLowerCase())
-    ?? selected;
+  // Full catalog stays cached for OCR/doc specialty short-circuits; menus only see chat models.
   cachedAuthorizedModels = availableModels;
+  const visible = projectComposerVisibleModelSelection({
+    availableModels: availableModels as never,
+    model: effectiveConfig.model,
+    reviewModel: effectiveConfig.reviewModel
+  });
+  const selected = visible.model.toLowerCase() === "auto"
+    ? visible.menuModels[0]
+    : visible.menuModels.find(
+      (item) => item.model.toLowerCase() === visible.model.toLowerCase()
+    ) ?? visible.menuModels[0];
+  const selectedReview = visible.menuModels.find(
+    (item) => item.model.toLowerCase() === visible.reviewModel.toLowerCase()
+  ) ?? selected;
   let syncedAutoParentDisplayName: string | undefined;
   try {
     const controlPlane = parseJsonText<{ model_config?: Record<string, unknown> }>(
@@ -2077,11 +2188,11 @@ async function readAuthorizedDesktopModelConfig(candidate?: Partial<ModelConfig>
       provider: selected?.provider ?? "",
       baseUrl: gatewayBaseUrl,
       wireApi: "responses",
-      model: requestedAuto ? "auto" : (selected?.model ?? ""),
+      model: visible.model,
       reviewModel: selectedReview?.model ?? selected?.model ?? "",
       autoParentDisplayName: syncedAutoParentDisplayName
     }),
-    availableModels
+    availableModels: visible.menuModels as typeof availableModels
   };
 }
 async function fetchDesktopAuthLoginFlags(): Promise<{
@@ -2597,33 +2708,49 @@ async function refreshDesktopTokens(persisted: PersistedDesktopAuthState, device
   return { response, payload };
 }
 
+let desktopAccessTokenRefreshInFlight: Promise<string> | null = null;
+
 async function refreshDesktopAccessTokenForGateway(): Promise<string> {
-  const persisted = await readDesktopAuthState();
-  if (!persisted?.refresh_token) return "";
-  const refreshed = await refreshDesktopTokens(persisted, collectDesktopDeviceFingerprint());
-  const payload = refreshed?.payload as DesktopAuthApiResponse | null;
-  if (!refreshed?.response.ok || !payload?.ok) return "";
-  const accessToken =
-    typeof payload.accessToken === "string" && payload.accessToken
-      ? payload.accessToken
-      : typeof payload.data?.tokens?.access_token === "string"
-        ? payload.data.tokens.access_token
-        : "";
-  if (!accessToken) return "";
-  const refreshToken =
-    typeof payload.sessionToken === "string" && payload.sessionToken
-      ? payload.sessionToken
-      : typeof payload.data?.tokens?.refresh_token === "string"
-        ? payload.data.tokens.refresh_token
-        : persisted.refresh_token;
-  await writeDesktopAuthState({
-    ...persisted,
-    access_token: accessToken,
-    refresh_token: refreshToken,
-    expires: typeof payload.expires === "string" ? payload.expires : persisted.expires,
-    last_synced_at: nowIso()
+  if (desktopAccessTokenRefreshInFlight) {
+    return desktopAccessTokenRefreshInFlight;
+  }
+  desktopAccessTokenRefreshInFlight = (async () => {
+    const persisted = await readDesktopAuthState();
+    if (!persisted?.refresh_token) return "";
+    const refreshed = await refreshDesktopTokens(persisted, collectDesktopDeviceFingerprint());
+    const payload = refreshed?.payload as DesktopAuthApiResponse | null;
+    if (!refreshed?.response.ok || !payload?.ok) {
+      // Another in-flight model request may have already rotated the refresh
+      // token and written a usable access token; prefer that over failing closed.
+      const latest = (await readDesktopAuthState())?.access_token?.trim() || "";
+      if (latest && latest !== persisted.access_token?.trim()) return latest;
+      return "";
+    }
+    const accessToken =
+      typeof payload.accessToken === "string" && payload.accessToken
+        ? payload.accessToken
+        : typeof payload.data?.tokens?.access_token === "string"
+          ? payload.data.tokens.access_token
+          : "";
+    if (!accessToken) return "";
+    const refreshToken =
+      typeof payload.sessionToken === "string" && payload.sessionToken
+        ? payload.sessionToken
+        : typeof payload.data?.tokens?.refresh_token === "string"
+          ? payload.data.tokens.refresh_token
+          : persisted.refresh_token;
+    await writeDesktopAuthState({
+      ...persisted,
+      access_token: accessToken,
+      refresh_token: refreshToken,
+      expires: typeof payload.expires === "string" ? payload.expires : persisted.expires,
+      last_synced_at: nowIso()
+    });
+    return accessToken;
+  })().finally(() => {
+    desktopAccessTokenRefreshInFlight = null;
   });
-  return accessToken;
+  return desktopAccessTokenRefreshInFlight;
 }
 async function resolveDesktopAuthStatus(): Promise<DesktopAuthStatus> {
   const agreement = await fetchAgreementConfig();
@@ -2653,7 +2780,10 @@ async function resolveDesktopAuthStatus(): Promise<DesktopAuthStatus> {
         mfa: false,
         role: "tester",
         plan: "e2e",
-        avatar_text: "E2E"
+        avatar_text: "E2E",
+        nickname: "",
+        avatar: "",
+        badges: [{ kind: "plan", id: "e2e", label: "E2E", title: "当前套餐" }]
       }
     };
   }
@@ -2685,7 +2815,7 @@ async function resolveDesktopAuthStatus(): Promise<DesktopAuthStatus> {
         persisted.user?.email ? `${maskEmail(persisted.user.email)} login_ceremony_window` : "login_ceremony_window"
       );
       desktopControlPlaneHeartbeat.stop();
-      await writeDesktopAuthState(null);
+      await keepIdentityWhileClearingSession(persisted);
       return {
         authenticated: false,
         loading: false,
@@ -2728,7 +2858,7 @@ async function resolveDesktopAuthStatus(): Promise<DesktopAuthStatus> {
       if (response.status === 401 || response.status === 403) {
         await appendAuthAuditLog("session_expired", persisted.user?.email ? maskEmail(persisted.user.email) : "unknown");
         desktopControlPlaneHeartbeat.stop();
-        await writeDesktopAuthState(null);
+        await keepIdentityWhileClearingSession(persisted);
         const loginFlags = await fetchDesktopAuthLoginFlags();
         return {
           authenticated: false,
@@ -2756,6 +2886,7 @@ async function resolveDesktopAuthStatus(): Promise<DesktopAuthStatus> {
     const desktopPayload = payload as DesktopAuthApiResponse | null;
     const payloadUser = desktopPayload?.user ?? desktopPayload?.data?.user;
     const user = buildDesktopAuthUserFromApi(payloadUser, persisted.user?.email ?? "");
+    user.avatar = keepStoredIdentityAvatar(user.avatar, persisted.user?.avatar);
     const account = buildDesktopAuthAccountFromApi(desktopPayload?.account ?? desktopPayload?.data?.account) ?? persisted.account;
     await writeDesktopAuthState({
       mode: "desktop_token",
@@ -3005,7 +3136,11 @@ async function finalizeDesktopAuthLogin(email: string, desktopPayload: DesktopAu
     throw new Error("登录成功，但未收到完整桌面认证令牌。");
   }
   const payloadUser = desktopPayload.user ?? desktopPayload.data?.user;
+  const previousIdentity = await readDesktopAuthState();
   const user = buildDesktopAuthUserFromApi(payloadUser, email);
+  if (!previousIdentity?.user?.email || previousIdentity.user.email === user.email) {
+    user.avatar = keepStoredIdentityAvatar(user.avatar, previousIdentity?.user?.avatar);
+  }
   const account = buildDesktopAuthAccountFromApi(desktopPayload.account ?? desktopPayload.data?.account);
   await writeDesktopAuthState({
     mode: "desktop_token",
@@ -3413,6 +3548,64 @@ async function changeDesktopAuthEmail(input: DesktopAuthChangeEmailInput) {
   }
   throw new Error(lastMessage || "当前认证服务未提供桌面端邮箱修改接口。");
 }
+async function updateDesktopAuthProfile(input: DesktopAuthUpdateProfileInput) {
+  const nickname = typeof input?.nickname === "string" ? input.nickname : undefined;
+  const avatar = typeof input?.avatar === "string" ? input.avatar : undefined;
+  const displayName = typeof input?.display_name === "string" ? input.display_name : undefined;
+  if (nickname === undefined && avatar === undefined && displayName === undefined) {
+    throw new Error("请提供要保存的网名或头像。");
+  }
+  if (typeof nickname === "string" && nickname.trim().length > 24) {
+    throw new Error("网名最多 24 个字。");
+  }
+  const authState = await readDesktopAuthState();
+  const device = collectDesktopDeviceFingerprint();
+  const gatewayOrigin = await readGatewayOrigin();
+  const payload: Record<string, string> = {};
+  if (nickname !== undefined) payload.nickname = nickname.trim();
+  if (avatar !== undefined) payload.avatar = avatar;
+  if (displayName !== undefined) payload.display_name = displayName.trim();
+  if (!authState?.access_token) {
+    return { ok: true, local: true, user: payload };
+  }
+  const endpoints = ["/api/desktop/auth/profile", "/api/account/profile"];
+  let lastMessage = "";
+  for (const endpoint of endpoints) {
+    const response = await fetch(`${gatewayOrigin}${endpoint}`, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        ...createDesktopAuthHeaders({ accessToken: authState.access_token || "", device })
+      },
+      body: JSON.stringify(payload)
+    }).catch((error) => {
+      lastMessage = error instanceof Error ? error.message : String(error);
+      return null;
+    });
+    if (!response) continue;
+    const result = await readJsonResponse(response);
+    if (response.ok && ((result as { ok?: boolean } | null)?.ok ?? true)) {
+      const nextUser = buildDesktopAuthUserFromApi(
+        ((result as { data?: { user?: DesktopAuthApiUser }; user?: DesktopAuthApiUser } | null)?.data?.user
+          ?? (result as { user?: DesktopAuthApiUser } | null)?.user
+          ?? payload) as DesktopAuthApiUser,
+        authState.user?.email ?? ""
+      );
+      nextUser.avatar = keepStoredIdentityAvatar(nextUser.avatar, payload.avatar || authState.user?.avatar);
+      await writeDesktopAuthState({
+        ...authState,
+        user: { ...authState.user, ...nextUser },
+        last_synced_at: nowIso()
+      });
+      return { ok: true, user: nextUser };
+    }
+    lastMessage = extractDesktopAuthErrorMessage(result, response.status);
+    if (response.status !== 404 && response.status !== 405) {
+      throw new Error(lastMessage || "资料保存失败。");
+    }
+  }
+  throw new Error(lastMessage || "当前认证服务未提供桌面端资料保存接口。");
+}
 async function logoutDesktopAuth() {
   desktopControlPlaneHeartbeat.stop();
   const persisted = await readDesktopAuthState();
@@ -3459,6 +3652,9 @@ interface PersistedDesktopAuthState {
     role?: string;
     plan?: string;
     avatar_text?: string;
+    nickname?: string;
+    avatar?: string;
+    badges?: Array<{ kind?: string; id?: string; label?: string; title?: string }>;
   };
   account?: {
     id?: string;
@@ -4079,6 +4275,29 @@ const defaultFeatureConfig: FeatureConfigFile = {
 function getSystemTools() {
   return resolveSystemTools(systemToolPolicyContext);
 }
+const nativeFileIconCache = new Map<string, string>();
+async function nativeFileIconDataUrl(filePath: string) {
+  const key = filePath.trim();
+  if (!key) return "";
+  const cached = nativeFileIconCache.get(key);
+  if (cached !== undefined) return cached;
+  try {
+    const image = await app.getFileIcon(key, { size: "normal" });
+    const url = image.isEmpty() ? "" : image.toDataURL();
+    nativeFileIconCache.set(key, url);
+    return url;
+  } catch {
+    nativeFileIconCache.set(key, "");
+    return "";
+  }
+}
+async function presentSystemToolIcons<T extends { executable?: string }>(tools: T[]) {
+  return Promise.all(tools.map(async (tool) => {
+    const { executable, ...entry } = tool;
+    const iconUrl = await nativeFileIconDataUrl(String(executable || ""));
+    return iconUrl ? { ...entry, iconUrl } : entry;
+  }));
+}
 const systemToolPolicyContext = {
     platform: process.platform,
     env: process.env,
@@ -4570,6 +4789,38 @@ function registerQuantRuntimeTools(
     return { ok: true, output: JSON.stringify(result) };
   });
   targetRuntime.registerExternalTool({
+    name: "quant.radar.scan", title: "运行量化雷达扫描",
+    description: "使用真实市场快照筛出最多 100 只股票，再按已保存 Skill 的策略规则查询日线并推送买入信号。雷达只扫描和通知，不创建订单、不修改模拟组合。",
+    namespace: "quant", kind: "read", risk: "low", requiresApproval: false,
+    inputSchema: { type: "object", properties: {
+      skillId: { type: "string", description: "可选已保存量化 Skill；提供后自动读取其策略规则" },
+      strategyId: { type: "string", description: "未提供 skillId 时使用的内置信号策略" },
+      rules: { ...quantStrategyRulesInputSchema, description: "自定义买入、卖出及跟踪条件" },
+      criteria: { type: "object", description: "真实行情快照筛选条件，例如涨跌幅、成交量或市值" }
+    }, required: ["criteria"], additionalProperties: false }
+  }, async (input) => {
+    const skillId = typeof input.skillId === "string" ? input.skillId.trim() : "";
+    const savedSkill = skillId ? await quantSkillPackages.read(skillId) : null;
+    const strategyId = String(input.strategyId || savedSkill?.strategyId || "trend-following");
+    const rules = (input.rules as QuantStrategyRules | undefined) || savedSkill?.rules;
+    const screened = await desktopMarketOverviewClient.queryScreener({ ...(input.criteria as Record<string, unknown>), limit: 100 });
+    const radar = new QuantRadarService({
+      queryScreener: async () => screened,
+      queryBars: (query) => desktopMarketBarsClient.queryBars(query)
+    });
+    const result = { ...await radar.scan({ strategyId, rules, criteria: input.criteria as Record<string, unknown> }), skillId: skillId || undefined, dataset: screened.dataset, fetchedAt: screened.fetchedAt };
+    if (mainWindowRef && !mainWindowRef.isDestroyed()) {
+      mainWindowRef.webContents.send(desktopIpcChannels.events.quantScreenerUpdated, { projectId: workspaceId, result: { ...screened, radar: result } });
+    }
+    return { ok: true, output: JSON.stringify(result) };
+  });
+  targetRuntime.registerExternalTool({
+    name: "quant.skill.list", title: "列出已保存量化 Skill",
+    description: "列出当前项目已保存的量化策略 Skill 标识、标的、规则和模拟属性。运行或绑定自动化前先用它查找可复用的 Skill。",
+    namespace: "quant", kind: "read", risk: "low", requiresApproval: false,
+    inputSchema: { type: "object", properties: {}, additionalProperties: false }
+  }, async () => ({ ok: true, output: JSON.stringify(await quantSkillPackages.list()) }));
+  targetRuntime.registerExternalTool({
     name: "quant.portfolio.summary",
     title: "读取模拟组合",
     description: "读取当前量化模拟组合，不执行真实交易。",
@@ -4588,7 +4839,8 @@ function registerQuantRuntimeTools(
       skillId: { type: "string", description: "Skill 的稳定英文标识" },
       title: { type: "string", description: "Skill 名称和右侧组合卡片显示名称" },
       symbol: { type: "string", description: "Skill 主要模拟标的代码" },
-      strategyId: { type: "string", enum: ["trend-following", "mean-reversion"], description: "Skill 使用的内置信号策略" }
+      strategyId: { type: "string", description: "内置信号 ID，或自定义策略稳定标识" },
+      rules: { ...quantStrategyRulesInputSchema, description: "条件组 all 表示全部成立、any 表示任一成立；指标包括 close、volume、turnover、changePercent、sma（必须指定 2 至 250 日），支持 above、below、crosses_above、crosses_below" }
     }, required: ["skillId", "title", "symbol", "strategyId"], additionalProperties: false }
   }, async (input) => {
     const skillId = String(input.skillId || "").trim();
@@ -4598,7 +4850,8 @@ function registerQuantRuntimeTools(
       skillId,
       title,
       symbol: String(input.symbol || "").trim(),
-      strategyId: String(input.strategyId || "") as "trend-following" | "mean-reversion"
+      strategyId: String(input.strategyId || ""),
+      rules: input.rules as QuantStrategyRules | undefined
     });
     quantSimulationService.createSession(workspaceId);
     quantSimulationService.resetSkillLedger(workspaceId, skillId);
@@ -4650,17 +4903,23 @@ function registerQuantRuntimeTools(
     namespace: "quant", kind: "write", risk: "medium", requiresApproval: true,
     inputSchema: { type: "object", properties: {
       skillId: { type: "string", description: "承载模拟成交的组合 Skill 标识" },
-      strategyId: { type: "string", enum: ["trend-following", "mean-reversion"], description: "运行的内置信号策略" },
-      symbol: { type: "string" },
+      strategyId: { type: "string", description: "可选策略标识；默认读取已保存 Skill 的策略" },
+      rules: { ...quantStrategyRulesInputSchema, description: "可选声明式规则；默认读取已保存 Skill 的规则" },
+      symbol: { type: "string", description: "可选标的；默认使用已保存 Skill 的标的" },
       quantity: { type: "integer", minimum: 1 }, startDate: { type: "string" }, endDate: { type: "string" }
-    }, required: ["skillId", "symbol", "quantity"], additionalProperties: false }
+    }, required: ["skillId", "quantity"], additionalProperties: false }
   }, async (input) => {
+    const skillId = String(input.skillId);
+    const savedSkill = await quantSkillPackages.read(skillId);
+    const symbol = String(input.symbol || savedSkill?.symbol || "").trim();
+    if (!symbol) throw new TypeError("symbol is required when the Skill has no saved symbol");
     const result = await quantSimulationService.runSkillSimulation(workspaceId, {
-      skillId: String(input.skillId), strategyId: input.strategyId ? String(input.strategyId) : undefined, symbol: String(input.symbol), quantity: Number(input.quantity),
-      query: { symbol: String(input.symbol), interval: "1d", adjustment: "forward", startDate: input.startDate ? String(input.startDate) : undefined, endDate: input.endDate ? String(input.endDate) : undefined }
+      skillId, strategyId: input.strategyId ? String(input.strategyId) : savedSkill?.strategyId, rules: (input.rules as QuantStrategyRules | undefined) || savedSkill?.rules,
+      symbol, quantity: Number(input.quantity),
+      query: { symbol, interval: "1d", adjustment: "forward", startDate: input.startDate ? String(input.startDate) : undefined, endDate: input.endDate ? String(input.endDate) : undefined }
     });
     if (mainWindowRef && !mainWindowRef.isDestroyed()) {
-      const activity = quantSimulationService.skillActivity(workspaceId, String(input.skillId), { [String(input.symbol)]: result.snapshot.positions.find((item) => item.symbol === String(input.symbol))?.currentPrice || 0 });
+      const activity = quantSimulationService.skillActivity(workspaceId, skillId, { [symbol]: result.snapshot.positions.find((item) => item.symbol === symbol)?.currentPrice || 0 });
       mainWindowRef.webContents.send(desktopIpcChannels.events.quantPortfolioUpdated, { projectId: workspaceId, skillId: String(input.skillId), activity });
     }
     return { ok: true, output: JSON.stringify({ simulationOnly: true, result }) };
@@ -4675,37 +4934,34 @@ function registerQuantRuntimeTools(
     return { ok: true, output: JSON.stringify(quantSimulationService.performance(workspaceId, String(input.skillId))) };
   });
   targetRuntime.registerExternalTool({
-    name: "quant.radar.create", title: "创建 Skill 雷达并立即模拟",
-    description: "创建交易日自动运行的 Skill 雷达计划，并立即用最近 12 个月真实历史行情执行一次模拟以同步右侧雷达和组合。不连接真实券商。",
+    name: "quant.automation.create", title: "创建策略模拟自动化",
+    description: "创建交易日自动执行的模拟策略任务，按已保存 Skill 的规则处理指定标的并写入独立模拟组合。不连接真实券商。",
     namespace: "quant", kind: "write", risk: "medium", requiresApproval: true,
     inputSchema: { type: "object", properties: {
       skillId: { type: "string", description: "承载雷达模拟成交的自定义组合 Skill 标识" },
-      strategyId: { type: "string", enum: ["trend-following", "mean-reversion"], description: "雷达自动运行的内置信号策略" },
-      symbol: { type: "string" }, quantity: { type: "integer", minimum: 1 },
+      strategyId: { type: "string", description: "可选内置信号策略标识；默认使用已保存 Skill 的规则" },
+      rules: { ...quantStrategyRulesInputSchema, description: "可选声明式买入、卖出和跟踪规则" },
+      symbol: { type: "string", description: "可选标的；默认使用已保存 Skill 的标的" }, quantity: { type: "integer", minimum: 1 },
       exchange: { type: "string", enum: ["SSE", "SZSE", "BSE"] },
       runAt: { type: "string", description: "交易日执行时间，HH:mm" }
-    }, required: ["skillId", "strategyId", "symbol", "quantity", "exchange", "runAt"], additionalProperties: false }
+    }, required: ["skillId", "quantity", "exchange", "runAt"], additionalProperties: false }
   }, async (input) => {
     const skillId = String(input.skillId || "").trim();
-    const strategyId = String(input.strategyId || "") as "trend-following" | "mean-reversion";
-    const symbol = String(input.symbol || "").trim();
+    const savedSkill = await quantSkillPackages.read(skillId);
+    const strategyId = String(input.strategyId || savedSkill?.strategyId || "trend-following");
+    const rules = (input.rules as QuantStrategyRules | undefined) || savedSkill?.rules;
+    if (strategyId !== "trend-following" && strategyId !== "mean-reversion" && !rules) throw new TypeError("custom strategy automation requires a saved Skill with rules");
+    const symbol = String(input.symbol || savedSkill?.symbol || "").trim();
+    if (!symbol) throw new TypeError("symbol is required when the Skill has no saved symbol");
     const quantity = Number(input.quantity);
     const exchange = String(input.exchange || "") as "SSE" | "SZSE" | "BSE";
     const runAt = String(input.runAt || "").trim();
     const ownerId = await resolveBrainLocalOwnerId();
-    const schedule = brainWorkspaceStorage.createQuantStrategySchedule({ ownerId, projectId: workspaceId, skillId, strategyId, exchange, runAt, symbol, quantity });
-    const end = new Date();
-    const start = new Date(end);
-    start.setUTCFullYear(start.getUTCFullYear() - 1);
-    const result = await quantSimulationService.runSkillSimulation(workspaceId, {
-      skillId, strategyId, symbol, quantity,
-      query: { symbol, interval: "1d", adjustment: "forward", startDate: start.toISOString().slice(0, 10), endDate: end.toISOString().slice(0, 10) }
-    });
-    const activity = quantSimulationService.skillActivity(workspaceId, skillId, { [symbol]: result.snapshot.positions.find((item) => item.symbol === symbol)?.currentPrice || 0 });
+    const schedule = brainWorkspaceStorage.createQuantStrategySchedule({ ownerId, projectId: workspaceId, skillId, strategyId, rules, exchange, runAt, symbol, quantity });
     if (mainWindowRef && !mainWindowRef.isDestroyed()) {
-      mainWindowRef.webContents.send(desktopIpcChannels.events.quantPortfolioUpdated, { projectId: workspaceId, skillId, schedule, activity });
+      mainWindowRef.webContents.send(desktopIpcChannels.events.quantPortfolioUpdated, { projectId: workspaceId, skillId, schedule });
     }
-    return { ok: true, output: JSON.stringify({ simulationOnly: true, schedule, result }) };
+    return { ok: true, output: JSON.stringify({ simulationOnly: true, schedule, ordersPlacedAtCreation: 0 }) };
   });
   targetRuntime.registerExternalTool({
     name: "quant.note.add", title: "添加量化研究笔记",
@@ -4947,8 +5203,24 @@ async function writeDesktopPreferences(nextPreferences: DesktopPreferences) {
     workspaceStateRoot,
     preferences.browser.agentPermissions?.exceptions || []
   );
-  await applyDesktopPreferences(preferences);
-  return preferences;
+  try {
+    await applyDesktopPreferences(preferences);
+    return preferences;
+  } catch (error) {
+    if (preferences.pet?.enabled === true) {
+      // Keep pet.enabled=true and do not fail the preferences IPC — hatch/cloud can still open.
+      const message = error instanceof Error ? error.message : String(error);
+      void appendDesktopDebugLog(`desktop pet start soft-failed (preferences kept): ${message}`);
+      lastAppliedPetEnabled = false;
+      void desktopPetService.start(true).catch((retryError) => {
+        void appendDesktopDebugLog(
+          `desktop pet retry soft-failed: ${retryError instanceof Error ? retryError.message : String(retryError)}`
+        );
+      });
+      return preferences;
+    }
+    throw error;
+  }
 }
 async function readMcpServers() {
   return mcpConfigService.readServers();
@@ -5196,11 +5468,39 @@ async function addFeatureItem(kind: ManagedFeatureKind, input: FeatureItemInput)
       plugins: [nextItem, ...config.plugins.filter((item) => item.id !== nextItem.id)]
     });
   }
-  const nextAutomation = createAutomationSpec(input, {
-    makeId: () => makeId("automation"),
-    activeWorkspaceId,
-    activeThreadId
+  let nextAutomation = createAutomationSpec(input, {
+    makeId: () => makeId("automation")
   });
+  if (automationNeedsDedicatedThread(nextAutomation)) {
+    const catalog = await readWorkspaceCatalog();
+    const preferredWorkspaceId = String(input.workspaceId || "").trim();
+    const workspace =
+      catalog.workspaces.find((item) => item.id === INTERNAL_CHAT_WORKSPACE_ID)
+      ?? catalog.workspaces.find((item) => item.id === preferredWorkspaceId)
+      ?? catalog.workspaces[0];
+    if (!workspace) {
+      throw new Error("无法为自动化创建专用对话：没有可用工作区。");
+    }
+    const before = new Set(workspace.threads.map((item) => item.id));
+    const created = await workspaceThreadLifecycleService.add({
+      workspaceId: workspace.id,
+      title: automationDedicatedThreadTitle(nextAutomation.title),
+      summary: "自动化任务专用对话；定时执行只写入此对话。",
+      scope: "chat",
+      ...(workspace.brainWorkspaceKey ? { brainWorkspaceKey: workspace.brainWorkspaceKey } : {})
+    });
+    const thread = created.workspaces
+      .find((item) => item.id === workspace.id)
+      ?.threads.find((item) => !before.has(item.id));
+    if (!thread?.id) {
+      throw new Error("无法为自动化创建专用对话。");
+    }
+    nextAutomation = {
+      ...nextAutomation,
+      workspaceId: workspace.id,
+      threadId: thread.id
+    };
+  }
   return writeFeatureConfig({
     ...config,
     automations: [nextAutomation, ...config.automations.filter((item) => item.id !== nextAutomation.id)]
@@ -6275,12 +6575,9 @@ async function ensureWorkspaceCondaConfig(workspace: WorkspaceCatalogItem): Prom
   const envExists = await pathExists(envPath);
   if (!envExists) {
     const createArgs = ["create", "--yes", "--prefix", envPath, `python=${pythonVersion}`];
-    const createResult = await runBoundedEnvironmentCommand(condaPath.toLowerCase().endsWith(".bat") ? {
-      executable: "cmd.exe",
-      args: ["/d", "/s", "/c", `"${condaPath}" ${createArgs.map((item) => quoteShellArgument(item)).join(" ")}`],
-      cwd: workspace.path,
-      signal: desktopBootstrapAbortController?.signal
-    } : {
+    // Pass conda.bat/conda.exe directly — runBoundedEnvironmentCommand uses shell:true
+    // for .bat/.cmd and never builds a cmd.exe /c string from absolute paths (CodeQL).
+    const createResult = await runBoundedEnvironmentCommand({
       executable: condaPath,
       args: createArgs,
       cwd: workspace.path,
@@ -6552,6 +6849,17 @@ async function applyDesktopPreferences(preferences: DesktopPreferences) {
   registerPopupShortcut(preferences.popup.shortcut);
   registerDictationShortcuts(preferences.dictation);
   registerCommandShortcuts(preferences.shortcuts);
+  const petEnabled = preferences.pet?.enabled === true;
+  if (!petEnabled) {
+    desktopPetService.setEnabled(false);
+    lastAppliedPetEnabled = false;
+  } else if (lastAppliedPetEnabled !== true) {
+    lastAppliedPetEnabled = true;
+    void desktopPetService.start(true).catch((error) => {
+      lastAppliedPetEnabled = false;
+      void appendDesktopDebugLog(`desktop pet start failed: ${error instanceof Error ? error.message : String(error)}`);
+    });
+  }
   const catalog = await readWorkspaceCatalog();
   const activeWorkspace = catalog.workspaces.find((item) => item.id === activeWorkspaceId);
   activeShellEnv = await buildWorkspaceShellEnvWithPreferences(activeWorkspace);
@@ -8086,30 +8394,18 @@ async function mergeDelegatedAgentResults(input: {
   return { ...merged, snapshot: buildSnapshotWithThreadState(runtime.getSnapshot(), state) };
 }
 async function createBlankWorkspace(input: { name: string; brainWorkspaceKey?: string }) {
-  const name = input.name.trim();
-  const baseFolderName = name
-    .replace(/[<>:"/\\|?*\u0000-\u001f]/g, "-")
-    .replace(/[. ]+$/g, "")
-    .trim();
-  if (!baseFolderName) {
-    throw new Error("Project name is required.");
-  }
+  const config = await readRootConfig();
   const catalog = await readWorkspaceCatalog();
-  const reservedPaths = new Set(catalog.workspaces.map((workspace) => workspace.path.toLowerCase()));
-  let folderName = baseFolderName;
-  for (let suffix = 1; suffix < 100; suffix += 1) {
-    if (suffix > 1) {
-      folderName = `${baseFolderName}-${suffix}`;
-    }
-    const projectPath = join(workspaceStateRoot, "projects", folderName);
-    if (reservedPaths.has(resolve(projectPath).toLowerCase())) {
-      continue;
-    }
-    await fs.mkdir(projectPath, { recursive: true });
-    const nextCatalog = await addWorkspace({ name, path: projectPath, brainWorkspaceKey: input.brainWorkspaceKey });
-    if (nextCatalog.workspaces.some((workspace) => workspace.path.toLowerCase() === resolve(projectPath).toLowerCase())) {
-      return nextCatalog;
-    }
+  const projectPath = allocateBlankProjectPath({
+    parentDirectory: config.preferences.projects?.defaultDirectory || "",
+    name: input.name,
+    reservedPaths: catalog.workspaces.map((workspace) => workspace.path),
+    exists: existsSync
+  });
+  await fs.mkdir(projectPath, { recursive: true });
+  const nextCatalog = await addWorkspace({ name: input.name.trim(), path: projectPath, brainWorkspaceKey: input.brainWorkspaceKey });
+  if (nextCatalog.workspaces.some((workspace) => projectPathsEqual(workspace.path, projectPath))) {
+    return nextCatalog;
   }
   throw new Error("Unable to create a unique project folder.");
 }
@@ -8282,10 +8578,16 @@ async function switchWorkspaceBranch(input: { workspaceId: string; branch: strin
   if (result.status !== 0) throw new Error((result.stderr || result.stdout || "切换分支失败").trim());
   return getWorkspaceBranches(input.workspaceId);
 }
-async function selectWorkspaceFolder() {
+async function selectWorkspaceFolder(input?: { defaultPath?: string; title?: string }) {
+  const requested = normalizeProjectDirectory(input?.defaultPath || "");
+  let defaultPath = requested;
+  if (!defaultPath) {
+    const catalog = await readWorkspaceCatalog();
+    defaultPath = suggestProjectDirectory(catalog.workspaces.map((workspace) => workspace.path)) || dirname(workspacePath);
+  }
   const options = {
-    title: "Select Project Root",
-    defaultPath: dirname(workspacePath),
+    title: input?.title?.trim() || "选择项目目录",
+    defaultPath,
     properties: ["openDirectory", "createDirectory"] as Array<"openDirectory" | "createDirectory">
   };
   const result = mainWindowRef
@@ -8516,8 +8818,19 @@ type AssistantActivity = {
   outputTruncated?: boolean;
   originalOutputBytes?: number;
 };
+function sendToMainWindow(channel: string, payload: unknown) {
+  const window = mainWindowRef;
+  if (!window || window.isDestroyed() || window.webContents.isDestroyed()) return;
+  try {
+    window.webContents.send(channel, payload);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/has been destroyed/i.test(message)) return;
+    throw error;
+  }
+}
 function publishAssistantActivity(activity: AssistantActivity, requestId = "") {
-  mainWindowRef?.webContents.send(desktopIpcChannels.events.assistantActivity, requestId ? { ...activity, requestId } : activity);
+  sendToMainWindow(desktopIpcChannels.events.assistantActivity, requestId ? { ...activity, requestId } : activity);
   // Approval must surface on the active conversation thread immediately. Activity
   // text alone is not actionable; push the runtime snapshot now and once more on
   // the next tick in case a late sync still lands.
@@ -8533,7 +8846,7 @@ function publishAssistantActivity(activity: AssistantActivity, requestId = "") {
           ? targetRuntime.getSnapshot()
           : runtime.getSnapshot();
         if (!snapshot?.approval) return;
-        mainWindowRef?.webContents.send(desktopIpcChannels.events.snapshotUpdate, snapshot);
+        sendToMainWindow(desktopIpcChannels.events.snapshotUpdate, snapshot);
       } catch {
         // Snapshot push is best-effort; the renderer also refreshes on approval activities.
       }
@@ -8660,7 +8973,7 @@ async function saveActiveThreadState(eventSummary?: string, options: { touchUpda
       createTimelineEvent("thread", eventSummary, snapshotDescription)
     );
   }
-  mainWindowRef?.webContents.send(desktopIpcChannels.events.snapshotUpdate, runtime.getSnapshot());
+  sendToMainWindow(desktopIpcChannels.events.snapshotUpdate, runtime.getSnapshot());
 }
 async function saveRuntimeThreadState(
   targetRuntime: Awaited<ReturnType<typeof createLocalRuntime>>,
@@ -8684,7 +8997,7 @@ async function saveRuntimeThreadState(
     ...deriveThreadStatusMetadata(snapshot)
   });
   if (workspace.id === activeWorkspaceId && thread.id === activeThreadId) {
-    mainWindowRef?.webContents.send(desktopIpcChannels.events.snapshotUpdate, buildSnapshotWithThreadState(snapshot, snapshotState));
+    sendToMainWindow(desktopIpcChannels.events.snapshotUpdate, buildSnapshotWithThreadState(snapshot, snapshotState));
   }
 }
 async function refreshRuntimeWorkspaceTree(targetRuntime: Awaited<ReturnType<typeof createLocalRuntime>>) {
@@ -8811,42 +9124,39 @@ async function runScheduledAutomation(automation: AutomationSpec) {
   let workspace = automation.action === "error_remediation"
     ? catalog.workspaces.find((item) => resolve(item.path) === resolve(workspacePath)) ?? catalog.workspaces[0]
     : catalog.workspaces.find((item) => item.id === automation.workspaceId);
-  let thread = automation.action === "error_remediation"
-    ? workspace?.threads.find((item) => item.id === automation.threadId) ?? workspace?.threads[0]
-    : workspace?.threads.find((item) => item.id === automation.threadId);
-  if (automation.action !== "error_remediation") {
-    const fallbackWorkspace = catalog.workspaces.find((item) => item.id === INTERNAL_CHAT_WORKSPACE_ID) ?? catalog.workspaces[0];
-    const threadPlan = planAutomationThreadTarget({
-      boundWorkspaceId: workspace?.id || automation.workspaceId,
-      boundThreadId: thread?.id || automation.threadId,
-      workspaceExists: Boolean(workspace),
-      threadExists: Boolean(thread),
-      fallbackWorkspaceId: fallbackWorkspace?.id || ""
+  // Never fall back to threads[0] — that dumps runs into unrelated chats.
+  let thread = workspace?.threads.find((item) => item.id === automation.threadId);
+  const fallbackWorkspace = catalog.workspaces.find((item) => item.id === INTERNAL_CHAT_WORKSPACE_ID) ?? catalog.workspaces[0];
+  const threadPlan = planAutomationThreadTarget({
+    boundWorkspaceId: workspace?.id || automation.workspaceId,
+    boundThreadId: thread?.id || automation.threadId,
+    workspaceExists: Boolean(workspace),
+    threadExists: Boolean(thread),
+    fallbackWorkspaceId: fallbackWorkspace?.id || ""
+  });
+  if (threadPlan.createThread) {
+    workspace = catalog.workspaces.find((item) => item.id === threadPlan.workspaceId) ?? fallbackWorkspace;
+    if (!workspace) throw new Error("Automation target workspace/thread was not found.");
+    const before = new Set(workspace.threads.map((item) => item.id));
+    const scope = "chat" as const;
+    const created = await workspaceThreadLifecycleService.add({
+      workspaceId: workspace.id,
+      title: automationDedicatedThreadTitle(automation.title),
+      summary: "绑定的对话不存在，已新建专用对话执行。",
+      scope,
+      ...(workspace.brainWorkspaceKey ? { brainWorkspaceKey: workspace.brainWorkspaceKey } : {})
     });
-    if (threadPlan.createThread) {
-      workspace = catalog.workspaces.find((item) => item.id === threadPlan.workspaceId) ?? fallbackWorkspace;
-      if (!workspace) throw new Error("Automation target workspace/thread was not found.");
-      const before = new Set(workspace.threads.map((item) => item.id));
-      const scope = "chat" as const;
-      const created = await workspaceThreadLifecycleService.add({
-        workspaceId: workspace.id,
-        title: String(automation.title || "自动化任务").slice(0, 36),
-        summary: "绑定的对话不存在，已新建对话执行。",
-        scope,
-        ...(workspace.brainWorkspaceKey ? { brainWorkspaceKey: workspace.brainWorkspaceKey } : {})
+    thread = created.workspaces.find((item) => item.id === workspace.id)?.threads.find((item) => !before.has(item.id));
+    const createdThread = thread;
+    const reboundWorkspaceId = workspace.id;
+    if (createdThread) {
+      const rebound = await readFeatureConfig();
+      await writeFeatureConfig({
+        ...rebound,
+        automations: rebound.automations.map((item) => item.id === automation.id
+          ? { ...item, workspaceId: reboundWorkspaceId, threadId: createdThread.id }
+          : item)
       });
-      thread = created.workspaces.find((item) => item.id === workspace.id)?.threads.find((item) => !before.has(item.id));
-      const createdThread = thread;
-      const reboundWorkspaceId = workspace.id;
-      if (createdThread) {
-        const rebound = await readFeatureConfig();
-        await writeFeatureConfig({
-          ...rebound,
-          automations: rebound.automations.map((item) => item.id === automation.id
-            ? { ...item, workspaceId: reboundWorkspaceId, threadId: createdThread.id }
-            : item)
-        });
-      }
     }
   }
   if (!workspace || !thread) throw new Error("Automation target workspace/thread was not found.");
@@ -9134,7 +9444,7 @@ async function callModelApi(input: {
   const authState = await readDesktopAuthState();
   const authSelection = ownedCustom
     ? { source: "configured_api_key" as const, bearerToken: ownedCustom.apiKey, useGatewayBaseUrl: false }
-    : selectModelRequestAuth(authState, input.apiKey);
+    : selectGatewayModelRequestAuth(authState);
   bearerToken = authSelection.bearerToken;
   if (!bearerToken) {
     bearerToken = resolveDevE2eBearerToken();
@@ -9144,12 +9454,15 @@ async function callModelApi(input: {
     throw new Error("Model base URL is required.");
   }
   if (!bearerToken) {
-    throw new Error("A login session or API Key is required.");
+    throw new Error(ownedCustom ? "自备模型需要 API Key。" : "请先登录后再使用模型。");
   }
   if (!model) {
     throw new Error("Model name is required.");
   }
   const availableModels = ownedCustom ? [] : (await readAuthorizedDesktopModelConfig()).availableModels ?? [];
+  // Hard stop: OCR / 图片转PPT / PDF转Word must never POST chat JSON (ocrType would be null).
+  // Pass the catalog so capability-tagged OCR models are blocked even when the id omits "ocr".
+  assertModelAllowsChatCompletions(model, availableModels);
   const parentSelectedModel = String(
     (input as { parentSelectedModel?: string }).parentSelectedModel || ""
   ).trim();
@@ -9162,6 +9475,16 @@ async function callModelApi(input: {
     model,
     routedModel: parentSelectedModel || lastGatewayRoutedModel,
     candidateModels: availableModels
+  });
+  const alwaysThinkingModel = !ownedCustom && isAlwaysThinkingIdentity({
+    provider: input.provider,
+    model,
+    routedModel: parentSelectedModel || lastGatewayRoutedModel
+  });
+  const openAiCodexModel = isOpenAiCodexIdentity({
+    provider: ownedCustom?.label || input.provider,
+    model: ownedCustom?.model || model,
+    routedModel: parentSelectedModel || lastGatewayRoutedModel
   });
   if (!ownedCustom && input.wireApi === "chat.completions") {
     input.wireApi = "responses";
@@ -9307,21 +9630,24 @@ async function callModelApi(input: {
         toolCalls: message.toolCalls
       }))
   );
-  const buildRequestBody = (options: { dropProviderReasoning: boolean }) => {
+  const buildRequestBody = (options: { dropProviderReasoning: boolean; forceAlwaysThinking?: boolean }) => {
     const messages = options.dropProviderReasoning
       ? encodedMessages.map((message) => ({ ...message, providerReasoningContent: undefined }))
       : encodedMessages;
+    const useAlwaysThinking = (alwaysThinkingModel || options.forceAlwaysThinking === true)
+      && !options.dropProviderReasoning;
     return JSON.stringify(buildModelRequestPayload({
       wireApi: input.wireApi,
       model,
       upstreamMessages: buildUpstreamModelMessages(input.wireApi, input.systemPrompt, messages),
       disableResponseStorage: input.disableResponseStorage,
       reasoningEffort: input.reasoningEffort,
-      enableThinking: !options.dropProviderReasoning
-        && thinkingCapable
-        && canContinueThinkingWithMessages(messages),
+      enableThinking: useAlwaysThinking
+        || (!options.dropProviderReasoning && thinkingCapable && canContinueThinkingWithMessages(messages)),
+      alwaysThinking: useAlwaysThinking,
+      openAiCodex: openAiCodexModel && !useAlwaysThinking,
       includeStore: !options.dropProviderReasoning,
-      includeThinkingField: !options.dropProviderReasoning,
+      includeThinkingField: useAlwaysThinking,
       tools: formatToolDefinitions(input.tools ?? [], input.wireApi, {
         webSearch: supportsNativeWebSearch(input.provider, parentSelectedModel || model, input.wireApi)
       })
@@ -9350,12 +9676,16 @@ async function callModelApi(input: {
       && !retriedAuth
     ) {
       const refreshedToken = await refreshDesktopAccessTokenForGateway();
-      if (refreshedToken && refreshedToken !== activeToken) {
-        bearerToken = refreshedToken;
+      const latestPersistedToken = (await readDesktopAuthState())?.access_token?.trim() || "";
+      const retryToken = [refreshedToken, latestPersistedToken]
+        .map((token) => token.trim())
+        .find((token) => token && token !== activeToken) || "";
+      if (retryToken) {
+        bearerToken = retryToken;
         await appendDesktopDebugLog(
-          `model request auth refreshed after 401 endpoint=${url} tokenLength=${refreshedToken.length}`
+          `model request auth refreshed after 401 endpoint=${url} tokenLength=${retryToken.length}`
         );
-        return sendModelRequest(url, body, refreshedToken, true);
+        return sendModelRequest(url, body, retryToken, true);
       }
     }
     let streamed: Awaited<ReturnType<typeof readModelResponseBody>>;
@@ -9375,7 +9705,21 @@ async function callModelApi(input: {
     return { response: httpResponse, responseBody: streamed, parsed: payload };
   };
   let attempt = await sendModelRequest(apiUrl, buildRequestBody({ dropProviderReasoning: false }));
-  if (shouldRetryModelRequestWithoutThinking(attempt.response.status, attempt.parsed, attempt.responseBody.rawText)) {
+  const attemptText = `${attempt.responseBody.rawText || ""}\n${JSON.stringify(attempt.parsed ?? {})}`;
+  if (isAlwaysThinkingEffortRejection(attempt.response.status, attempt.parsed, attemptText)) {
+    // DeepSeek always-think models reject off / medium / xhigh (code 1210).
+    // Retry once with thinking forced on and low|high|max.
+    await appendDesktopDebugLog(
+      `model request always-thinking repair endpoint=${apiUrl} model=${model} status=${attempt.response.status}`
+    );
+    attempt = await sendModelRequest(apiUrl, buildRequestBody({
+      dropProviderReasoning: false,
+      forceAlwaysThinking: true
+    }));
+  } else if (
+    !alwaysThinkingModel
+    && shouldRetryModelRequestWithoutThinking(attempt.response.status, attempt.parsed, attempt.responseBody.rawText)
+  ) {
     // Thinking models demand an opaque reasoning trace this history cannot
     // supply; Hunyuan/MaaS instead 400s unknown OpenAI fields like `reasoning`.
     // Retry once on the same wire without thinking / store extras.
@@ -9403,6 +9747,10 @@ async function callModelApi(input: {
     : input.wireApi === "responses"
       ? extractResponsesEnvelope(parsed)
       : extractChatEnvelope(parsed);
+  const sseFailure = isEventStreamResponse ? sseTerminalFailureMessage(rawText) : "";
+  if (sseFailure && !envelope.content && !envelope.toolCalls.length) {
+    throw new Error(sseFailure);
+  }
   if (!envelope.content && !envelope.toolCalls.length) {
     const eventShapes = rawText.split(/\r?\n\r?\n/).slice(0, 20).map((block) => {
       const data = block.split(/\r?\n/).filter((line) => line.startsWith("data:"))
@@ -9470,17 +9818,18 @@ function createMainWindow() {
     ...(resolvedIconImage.isEmpty()
       ? (resolvedIconPath ? { icon: resolvedIconPath } : {})
       : { icon: resolvedIconImage }),
-    frame: false,
-    titleBarOverlay: {
-      color: "#ffffff",
-      symbolColor: "#111827",
-      height: 42
-    },
+    ...createFramelessDesktopWindowChrome(),
     webPreferences: {
       preload: join(appDirectory, "../preload/index.cjs"),
       contextIsolation: true,
       sandbox: true,
       nodeIntegration: false
+    }
+  });
+  mainWindowRef = window;
+  window.on("closed", () => {
+    if (mainWindowRef === window) {
+      mainWindowRef = null;
     }
   });
   if (!resolvedIconImage.isEmpty()) {
@@ -9600,9 +9949,12 @@ function createMainWindow() {
     process.argv.includes("--open-devtools") ||
     process.env.NEWBRAIN_OPEN_DEVTOOLS === "1";
   if (shouldOpenDevTools) {
-    window.webContents.openDevTools({ mode: "detach" });
+    try {
+      window.webContents.openDevTools({ mode: "detach" });
+    } catch {
+      // DevTools must never leave a visible window untracked.
+    }
   }
-  mainWindowRef = window;
   window.on("close", (event) => {
     if (!shouldHideWindowOnClose(explicitQuitRequested)) return;
     event.preventDefault();
@@ -9618,11 +9970,6 @@ function createMainWindow() {
       // Malformed and local URLs never create an untrusted renderer window.
     }
     return { action: "deny" };
-  });
-  window.on("closed", () => {
-    if (mainWindowRef === window) {
-      mainWindowRef = null;
-    }
   });
   return window;
 }
@@ -9976,9 +10323,10 @@ function registerIpc() {
   });
   registerDataImportIpc({ dataImport: new DataImportService(brainWorkspaceStorage, resolveBrainWorkspaceRoot), resolveOwnerId: resolveBrainLocalOwnerId });
   registerPluginRepositoryHandlers();
-  const controlWindow = (action: WindowControlAction) => controlDesktopWindow(mainWindowRef, action);
+  const controlWindow = (action: WindowControlAction, sender?: Electron.WebContents) =>
+    controlDesktopWindow(resolveOwnedMainWindow(sender), action);
   const appMenuService = new AppMenuService({
-    getMainWindow: () => mainWindowRef,
+    getMainWindow: () => resolveOwnedMainWindow(),
     createWindow: () => { createMainWindow(); },
     getPreferences: getActiveDesktopPreferences
   });
@@ -10029,6 +10377,7 @@ function registerIpc() {
     getTerminalSession: () => agentHostAdapter.getTerminalSession(),
     writeTerminalInput: (input) => agentHostAdapter.writeTerminalInput(input),
     restartTerminalSession: () => agentHostAdapter.restartTerminalSession(),
+    resizeTerminalSession: (cols, rows) => agentHostAdapter.resizeTerminalSession(cols, rows),
     cancelSpringTurn: (input) => agentTurnControlPlane.cancelTurn(input),
     resolveSpringApproval: (input) => agentTurnControlPlane.resolveApproval(input),
     rememberApprovedCommand: async ({ toolName, command }) => {
@@ -10113,6 +10462,7 @@ function registerIpc() {
     loginWithAlipayQr: loginDesktopWithAlipayQr,
     changePassword: changeDesktopAuthPassword,
     changeEmail: changeDesktopAuthEmail,
+    updateProfile: updateDesktopAuthProfile,
     logout: logoutDesktopAuth
   });
   const openClawSkillService = new OpenClawSkillService({
@@ -10188,6 +10538,8 @@ function registerIpc() {
     writeRootConfig,
     isPrivateModelCredentialConfigured: () => privateModelCredentialVault.isConfigured(),
     getActiveDesktopPreferences,
+    getMainWindow: () => resolveOwnedMainWindow(),
+    getAppDirectory: () => appDirectory,
     ensurePreviewWindow,
     closePreviewWindow: () => {
       if (previewWindowRef && !previewWindowRef.isDestroyed()) previewWindowRef.close();
@@ -10251,6 +10603,7 @@ function registerIpc() {
     processUuid
   });
   registerCustomModelEndpointIpc(customModelEndpointStore);
+  registerDesktopPetIpc(desktopPetService);
   registerExpertMarketplaceIpcHandlers(desktopIpcChannels.experts, {
     list: async () => listExpertsForRuntime(),
     install: (expertId) => installExpertFromBuiltin({
@@ -10392,9 +10745,19 @@ function registerIpc() {
         const vscodeTool = getSystemTools().find((item) => item.id === "vscode");
         const vscodeCommand = vscodeTool ? resolveSystemToolCommand(vscodeTool) : "";
         if (!vscodeCommand) return { ok: false, detail: "未检测到 Visual Studio Code。" };
-        if (process.platform === "win32" && (!isAbsolute(vscodeCommand) || /\.(?:cmd|bat)$/i.test(vscodeCommand))) {
+        // For .cmd/.bat shims: literal cmd.exe + fixed `call %VAR%` line; paths live only in env
+        // (CodeQL js/shell-command-injection-from-environment).
+        if (process.platform === "win32" && /\.(?:cmd|bat)$/i.test(vscodeCommand)) {
           const commandLine = `"${vscodeCommand.replace(/"/g, "")}" "${targetPath.replace(/"/g, "")}"`;
-          await spawnDetachedAndConfirm(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", commandLine], { windowsHide: false });
+          await spawnDetachedAndConfirm(
+            "C:\\Windows\\System32\\cmd.exe",
+            ["/d", "/s", "/c", "call %NEWBRAIN_BOUNDED_CMDLINE%"],
+            {
+              windowsHide: false,
+              windowsVerbatimArguments: true,
+              env: { ...process.env, NEWBRAIN_BOUNDED_CMDLINE: commandLine }
+            }
+          );
         } else {
           await spawnDetachedAndConfirm(vscodeCommand, [targetPath], { windowsHide: false });
         }
@@ -10438,7 +10801,8 @@ function registerIpc() {
   registerComposerIpcHandlers({
     selectAttachments: () => composerAttachmentService.select(),
     openAttachment: (input) => composerAttachmentService.open(input),
-    saveClipboardFile: (input) => composerAttachmentService.saveClipboard(input)
+    saveClipboardFile: (input) => composerAttachmentService.saveClipboard(input),
+    userDataPath: () => app.getPath("userData")
   });
   registerDeliveryPreferencesIpcHandlers({
     get: async () => {
@@ -10501,7 +10865,7 @@ function registerIpc() {
     showAppMenu: (sender, input) => appMenuService.showAppMenu(sender, input)
   });
   registerSystemIpcHandlers({
-    getTools: () => getSystemTools().filter((tool) => tool.available),
+    getTools: () => presentSystemToolIcons(getSystemTools().filter((tool) => tool.available)),
     openTool: (input) => desktopNativeCapabilityService.openTool(input),
     openSkillLocation: (input) => desktopNativeCapabilityService.openSkill(input),
     openLogLocation: () => desktopNativeCapabilityService.openLogs(),
@@ -11237,10 +11601,7 @@ function registerIpc() {
       projectWorkspacePath: workspace.path,
       projectKey: projectKey || workspace.name || workspace.id
     }),
-    loadSceneKnowledgeText: ({ workspace, query }) => searchSceneKnowledge(
-      workspace.brainWorkspaceKey && isBrainWorkspaceKey(workspace.brainWorkspaceKey) ? workspace.brainWorkspaceKey : "document",
-      query
-    ),
+    loadSceneKnowledgeText: ({ workspace, query }) => loadDocumentSceneKnowledgeText({ workspace, query }),
     loadProjectOs: async ({ workspace }) => loadProjectOsInstruction(workspace.path),
     loadSkills: (input) => modelChatSkillService.load(input),
     loadSkillExpertBridgeInstruction: async ({ workspace, thread, skillNames }) => {
@@ -11286,6 +11647,7 @@ function registerIpc() {
       return summoned;
     },
     prepareContext: (input) => modelChatContextService.prepare(input as never) as never,
+    persistIncomingUserTurn: (input) => modelChatContextService.persistIncomingUserTurn(input as never),
     buildSystemPrompt: (input) => buildModelChatSystemPrompt(input as never),
     getAuthorizedModels: () => cachedAuthorizedModels,
     updateModelContext: (input) => modelChatContextService.updateModelContext(input),
@@ -11345,6 +11707,41 @@ function registerIpc() {
             void appendDesktopDebugLog(message);
             void appendDiagnosticsLog(message);
           }
+        })
+      });
+      return { content: result.content };
+    },
+    getAuthorizedModelsForSpecialty: () => cachedAuthorizedModels as never,
+    runDocumentSpecialty: async (input) => {
+      const forcedBase = process.env.NEWBRAIN_MEDIA_GATEWAY_BASE_URL?.trim();
+      let baseUrl = forcedBase || await readGatewayBaseUrl();
+      const authState = await readDesktopAuthState();
+      const authSelection = selectModelRequestAuth(authState, "");
+      let bearerToken = authSelection.bearerToken;
+      if (!bearerToken) {
+        bearerToken = resolveDevE2eBearerToken();
+      }
+      if (authSelection.useGatewayBaseUrl && !forcedBase && app.isPackaged) {
+        baseUrl = await readGatewayBaseUrl();
+      }
+      if (!bearerToken) {
+        throw new Error("文档专项能力需要已登录的网关凭证。");
+      }
+      if (!baseUrl) {
+        throw new Error("文档专项能力需要已配置的模型网关地址。");
+      }
+      const result = await executeWithMediaAuthenticationRetry({
+        initialToken: bearerToken,
+        refreshAccessToken: refreshDesktopAccessTokenForGateway,
+        execute: (activeBearerToken) => executeDocumentSpecialtyTurn({
+          kind: input.kind,
+          gatewayBaseUrl: baseUrl,
+          bearerToken: activeBearerToken,
+          model: input.model,
+          attachments: input.attachments,
+          readFileBytes: (filePath) => fs.readFile(filePath),
+          signal: input.signal,
+          onProgress: input.onProgress
         })
       });
       return { content: result.content };
@@ -11715,6 +12112,7 @@ app.on("before-quit", (event) => {
   agentHostQuitCoordinator.beforeQuit(event);
 });
 app.on("will-quit", () => {
+  desktopPetService.stop();
   void documentWorkerProcess.shutdown();
   desktopErrorCollector.stop();
   automationTimerService.stop();

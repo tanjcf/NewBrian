@@ -36,3 +36,17 @@ test("thread composer skills round-trip through storage", () => {
     "thread-a": { name: "政务研究写作" }
   });
 });
+
+test("rejects speech/video specialty model ids as thread skills", () => {
+  const bound = upsertThreadComposerSkill({}, "thread-a", { name: "minimax-speech-2.8-turbo" });
+  assert.equal(skillForThread(bound, "thread-a"), null);
+  const storage = memoryStorage({
+    "newbrain.threadComposerSkills.v1": JSON.stringify({
+      "thread-b": { name: "minimax-speech-2.8-hd" },
+      "thread-c": { name: "政务研究写作" }
+    })
+  });
+  const loaded = readThreadComposerSkills(storage);
+  assert.equal(loaded["thread-b"], undefined);
+  assert.equal(loaded["thread-c"]?.name, "政务研究写作");
+});

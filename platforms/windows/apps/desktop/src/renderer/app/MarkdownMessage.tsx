@@ -158,8 +158,18 @@ function markdownComponents(workspaceId?: string, onOpenLocalFile?: OpenLocalFil
   };
 }
 
-const MarkdownDocument = memo(function MarkdownDocument({ content, components }: { content: string; components: Components }) {
-  return <ReactMarkdown components={components} remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]} urlTransform={safeMarkdownUrl}>
+const MarkdownDocument = memo(function MarkdownDocument({
+  content,
+  components,
+  remarkPlugins = [remarkGfm, remarkMath],
+  rehypePlugins = [rehypeKatex]
+}: {
+  content: string;
+  components: Components;
+  remarkPlugins?: any[];
+  rehypePlugins?: any[];
+}) {
+  return <ReactMarkdown components={components} remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} urlTransform={safeMarkdownUrl}>
     {content}
   </ReactMarkdown>;
 });
@@ -249,7 +259,7 @@ function useStreamingSnapshot(content: string, isStreaming: boolean) {
   return isStreaming ? snapshot : content;
 }
 
-function MarkdownMessageView({ content, workspaceId, onOpenLocalFile, isStreaming = false, collapsible = true }: {
+function MarkdownMessageView({ content, workspaceId, onOpenLocalFile, isStreaming = false, collapsible = true, "data-testid": dataTestId }: {
   content: string;
   workspaceId?: string;
   onOpenLocalFile?: OpenLocalFile;
@@ -257,6 +267,7 @@ function MarkdownMessageView({ content, workspaceId, onOpenLocalFile, isStreamin
   isStreaming?: boolean;
   /** File preview passes false so Mermaid charts are not remounted inside collapsible headings. */
   collapsible?: boolean;
+  "data-testid"?: string;
 }) {
   const [fileMenu, setFileMenu] = useState<LocalFileMenuState | null>(null);
   const [showSource, setShowSource] = useState(false);
@@ -266,8 +277,12 @@ function MarkdownMessageView({ content, workspaceId, onOpenLocalFile, isStreamin
   // Always render a flat document. Collapsible <details>/<summary> sections make
   // drag-selecting characters unreliable on Chromium (selection clears or jumps).
   const useFlatDocument = true;
+  // Streaming: skip remark-math/KaTeX. Incomplete `$` fences paint absolutely and
+  // leave grey/black glyphs stacked on the live answer (文字重叠乱码).
+  const remarkPlugins = useMemo(() => (isStreaming ? [remarkGfm] : [remarkGfm, remarkMath]), [isStreaming]);
+  const rehypePlugins = useMemo(() => (isStreaming ? [] : [rehypeKatex]), [isStreaming]);
 
-  return <div className={`markdown-message${isStreaming ? " markdown-message-streaming" : ""}${!collapsible ? " markdown-message-file-preview" : ""}`} onContextMenu={(event) => {
+  return <div data-testid={dataTestId} className={`markdown-message${isStreaming ? " markdown-message-streaming" : ""}${!collapsible ? " markdown-message-file-preview" : ""}`} onContextMenu={(event) => {
     const link = (event.target as HTMLElement).closest<HTMLElement>("[data-local-file-path]");
     const filePath = link?.dataset.localFilePath;
     if (!filePath || !workspaceId) return;
@@ -288,7 +303,7 @@ function MarkdownMessageView({ content, workspaceId, onOpenLocalFile, isStreamin
           File preview also stays flat so Mermaid diagrams keep a stable layout.
         */}
         {useFlatDocument
-          ? <MarkdownDocument content={renderableContent} components={components} />
+          ? <MarkdownDocument content={renderableContent} components={components} remarkPlugins={remarkPlugins} rehypePlugins={rehypePlugins} />
           : <CollapsibleMarkdownDocument content={renderableContent} components={components} />}
       </MarkdownErrorBoundary>}
     {fileMenu && workspaceId ? <LocalFileContextMenu menu={fileMenu} workspaceId={workspaceId}

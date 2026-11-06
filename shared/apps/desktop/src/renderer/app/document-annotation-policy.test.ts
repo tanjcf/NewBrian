@@ -10,6 +10,8 @@ import {
   resolveMarkdownAnchorFromMark,
   resolvePdfAnchorFromMark,
   resolvePptxAnchorFromMark,
+  formatHtmlSlideElementLocation,
+  hitHtmlSlideElement,
   resolveXlsxAnchorFromMark
 } from "./document-annotation-policy.ts";
 
@@ -179,4 +181,12 @@ test("resolves xlsx marks to ingested sheet chunk anchors", () => {
   const viewport = { width: 960, height: 540 };
   const hit = resolveXlsxAnchorFromMark({ x: 0, y: 60, width: 400, height: 200 }, viewport, "Model", [ingested], { columnCount: 2, rowCount: 21 });
   assert.equal(hit.objectId, "xlsx:Model:chunk:1");
+});
+
+test("formats html slide element locations for chat marks", () => {
+  assert.equal(
+    formatHtmlSlideElementLocation({ elementId: "slide-0-title", role: "title", page: 1, text: "封面" }),
+    "第 1 页 · 标题 · 元素 slide-0-title"
+  );
+  assert.equal(hitHtmlSlideElement(null, null, { x: 0, y: 0, width: 20, height: 20 }), null);
 });

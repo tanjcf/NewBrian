@@ -53,13 +53,48 @@ function closeEmphasis(markdown: string) {
   return result;
 }
 
+/**
+ * Incomplete `$...$` / `$$...$$` during streaming makes remark-math + KaTeX emit
+ * absolutely positioned glyphs that stack on top of the live answer text.
+ * Neutralize dangling openers so the snapshot stays plain text until the fence closes.
+ */
+export function closeOpenMath(markdown: string) {
+  let result = "";
+  let index = 0;
+  while (index < markdown.length) {
+    if (markdown.startsWith("$$", index) && !isEscaped(markdown, index)) {
+      const closer = markdown.indexOf("$$", index + 2);
+      if (closer < 0) {
+        result += `&#36;&#36;${markdown.slice(index + 2)}`;
+        return result;
+      }
+      result += markdown.slice(index, closer + 2);
+      index = closer + 2;
+      continue;
+    }
+    if (markdown[index] === "$" && !isEscaped(markdown, index)) {
+      const closer = markdown.indexOf("$", index + 1);
+      if (closer < 0) {
+        result += `&#36;${markdown.slice(index + 1)}`;
+        return result;
+      }
+      result += markdown.slice(index, closer + 1);
+      index = closer + 1;
+      continue;
+    }
+    result += markdown[index];
+    index += 1;
+  }
+  return result;
+}
+
 /** Produces a renderable snapshot without mutating the persisted model text. */
 export function normalizeStreamingMarkdown(content: string, isStreaming: boolean) {
   const normalized = String(content ?? "").replace(/\0/g, "").replace(/\r\n?/g, "\n");
   if (!isStreaming || !normalized) return normalized;
   const withFence = closeOpenFence(normalized);
-  if (withFence !== normalized) return withFence;
-  return closeEmphasis(closeLinkDestination(closeInlineCode(normalized)));
+  if (withFence !== normalized) return closeOpenMath(withFence);
+  return closeOpenMath(closeEmphasis(closeLinkDestination(closeInlineCode(normalized))));
 }
 
 export function safeMarkdownUrl(url: string) {

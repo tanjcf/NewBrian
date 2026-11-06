@@ -11,3 +11,12 @@ test("acquires the desktop single-instance lock before opening Codex storage", a
   assert.ok(lockIndex < storageIndex, "Codex storage opened before the single-instance lock");
   assert.match(source.slice(lockIndex, storageIndex), /process\.exit\(0\)/u);
 });
+
+test("second-instance raises the main window via showMainWindow (Codex-style restore)", async () => {
+  const source = await readFile(new URL("./index.ts", import.meta.url), "utf8");
+  const start = source.indexOf('app.on("second-instance"');
+  assert.ok(start >= 0, "second-instance handler must exist");
+  const chunk = source.slice(start, start + 220);
+  assert.match(chunk, /showMainWindow\(\)/u);
+  assert.doesNotMatch(chunk, /if\s*\(\s*!window\s*\|\|\s*window\.isDestroyed\(\)\s*\)\s*return/u);
+});

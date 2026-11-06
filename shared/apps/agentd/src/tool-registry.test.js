@@ -167,6 +167,9 @@ test("workspace.glob finds files by pattern and namePattern under a subpath", as
       "python-platform/src/auth/security.py",
       "python-platform/src/auth/user_service.py"
     ]);
+    assert.match(result.output, /Found 2 paths/);
+    assert.match(result.output, /python-platform\/src\/auth\/security\.py/);
+    assert.match(result.output, /python-platform\/src\/auth\/user_service\.py/);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

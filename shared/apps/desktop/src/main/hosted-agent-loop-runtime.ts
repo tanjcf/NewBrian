@@ -16,6 +16,7 @@ interface HostedLoopOptions {
   permissionMode?: "full" | "approval" | "agent";
   maxSteps?: number;
   allowedToolNames?: string[];
+  sceneKey?: string;
   toolDescriptors?: HostedToolDescriptor[];
 }
 
@@ -124,6 +125,7 @@ export class HostedAgentLoopRuntime {
       toolRegistry,
       maxSteps: options.maxSteps,
       allowedToolNames: options.allowedToolNames,
+      sceneKey: options.sceneKey,
       authorize: (descriptor: HostedToolDescriptor, call: {
         id: string;
         name: string;

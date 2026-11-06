@@ -36,6 +36,11 @@ export class AgentHostDesktopAdapter {
     return await this.client.request("terminal.write", { input }) as unknown as TerminalSessionSnapshot;
   }
 
+  async resizeTerminalSession(cols: number, rows: number) {
+    await this.client.request("terminal.ensure", this.getTerminalConfig() as unknown as AgentHostData);
+    return await this.client.request("terminal.resize", { cols, rows }) as unknown as TerminalSessionSnapshot;
+  }
+
   async restartTerminalSession() {
     return await this.client.request("terminal.restart", this.getTerminalConfig() as unknown as AgentHostData) as unknown as TerminalSessionSnapshot;
   }

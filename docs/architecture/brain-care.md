@@ -2,6 +2,8 @@
 
 这次记录长期记忆晋升的可用性边界。会话摘要每轮追加，仓库根 `NEWBRAIN.md` 仍由项目文档自己维护。偏好文件、线程检索和 `companion-memory` 都按同一套「留意一次，再说回来才加深」写入。
 
+1.5 能力预算 Agent 里，**只有记忆 / Companion / 偏好**进本文。发布、网关、工具表面不写在这里，见 [capability-budget-agent-runtime-v1.md](./capability-budget-agent-runtime-v1.md) §10。
+
 ## 结论
 
 聊天、工具和场景面板不会因为这条记忆改动而打不开。模型回复在 `persistSuccess` 里先写入线程，然后才调用 `rememberExchange`。真正会让这一轮看起来失败的，是记忆写入或提示过滤抛出异常：`model-chat-success-service` 没有接住这个异常，异常会中断后面的线程状态保存。
@@ -83,3 +85,31 @@
 - 不废弃默认输出规则；一对多时不废弃。
 - 不改 `session-digest.md` 的每轮追加，也不改仓库根 `NEWBRAIN.md`。敏感片段只在摘要里打码。线程检索和 `companion-memory` 走同一套晋升，不再每轮自动入库。
 - 模型仍然不能用工具改 `.newbrain/skills/*/references/`。
+- 记忆召回受 Capability Budget 条数限制（当前默认 5）；Budget 压缩或过滤失败时仍走上面的失败退路，不许让本轮对话失败。
+- `MemoryIndex` / `UserShadow` / Companion 不与全量 Skill 正文抢上下文（1.5 R6）。
+
+## 1.5 拆分：进本文 / 不进本文
+
+### 进本文（记忆可用性）
+
+| 项 | 状态 |
+|----|------|
+| 写入失败留旧文件、不阻断 `writeThreadState` | 代码已有 `rememberExchangeSafely`；真机晋升路径还要验 |
+| 过滤失败或滤成空 → 退回全文注入 | 须与 Budget 条数上限同时成立 |
+| 说定才 `active`；第一次具体提到只 `proposed`；犹豫/提问不入库 | 规则已写；「可沉淀记忆」还缺一轮真实对话验收 |
+| Companion 与偏好同一套晋升；密码/Token/私钥写入前丢掉 | 规则已写；1.4 小新 `companion-memory` 换行脏改不得与 1.5 混提 |
+| R6：记忆按预算召回，不和 Skill 正文抢上下文 | P2 已把召回条数接到 Budget；本文补这条边界 |
+
+### 不进本文（交给 1.5 运行时 / 发布 / spring-app）
+
+- 推 `example.invalid` 的 `feature/feature_phase_v1.5`
+- P1/P2 真实 Electron（`tools.resolve`、Scene 常驻、Budget 日志）
+- 选中 Skill 后再按需读 `SKILL.md` 正文
+- spring-app 托管 ChatGPT / Codex / Sub2API（桌面登录即可、不要 Key）
+- 超限后「上下文快爆才 delegate」的自动触发
+
+## 修订记录
+
+| 日期 | 说明 |
+|------|------|
+| 2026-11-01 | 拆分 1.5 剩余项：记忆预算与晋升验收进 Care；发布/网关/工具表面不进本文 |

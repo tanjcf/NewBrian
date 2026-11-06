@@ -590,10 +590,15 @@ export function createBuiltinToolRegistry() {
           : result.paths.length === 0
             ? `No files found matching ${result.pattern}${scope}.`
             : `Found ${result.paths.length} paths${scope}.`;
+        // AgentLoop toolMessage only forwards `output` to the model — paths must be inline
+        // or filenames disappear ("glob 结果被隐去路径了").
+        const output = result.paths.length
+          ? `${summary}\n${result.paths.join("\n")}`
+          : summary;
         return {
           ok: true,
           exitCode: 0,
-          output: summary,
+          output,
           paths: result.paths,
           truncated: result.truncated,
           pattern: result.pattern,
@@ -678,10 +683,19 @@ export function createBuiltinToolRegistry() {
         const summary = result.truncated
           ? `Found ${result.hits.length} hits${scope} (truncated at maxHits=${result.maxHits}). Refine glob/query or raise specificity.`
           : `Found ${result.hits.length} hits${scope}.`;
+        const hitLines = result.hits.map((hit) => {
+          const pathText = String(hit?.path ?? "").trim();
+          const preview = String(hit?.preview ?? "").trim();
+          if (pathText && preview && preview !== path.basename(pathText)) {
+            return `${pathText}\t${preview}`;
+          }
+          return pathText || preview;
+        }).filter(Boolean);
+        const output = hitLines.length ? `${summary}\n${hitLines.join("\n")}` : summary;
         return {
           ok: true,
           exitCode: 0,
-          output: summary,
+          output,
           hits: result.hits,
           truncated: result.truncated,
           query: input.query,
@@ -819,7 +833,7 @@ export function createBuiltinToolRegistry() {
     .register({
       name: "artifact.create",
       title: "Create office artifact",
-      description: "Create a real PDF, PowerPoint, HTML slides, Excel, or Word file inside the workspace. For government writing PDF/DOCX prefer document.create_pdf or document.create_docx with structured sections. Required: targetPath under outputs/. format must be pdf|pptx|html|xlsx|docx (never page size a4). For pptx and html, design theme from this deck's subject and pass theme {name,mood,accent,ink,surface}; accent/ink/surface are hex colors. Do not reuse one fixed palette. When the presentation team has selected a shared theme, also pass theme.id as magazine, swiss, or workplace. For presentations include chart (统计图), timeline/process (阶段图), and image (展示图) slides—not text-only decks. chart uses categories+values; phases for stage diagrams; imagePath from image_generate or imagePlaceholder. Pass plain text/Markdown only—never HTML/XML document dumps.",
+      description: "Create a PDF, PowerPoint, HTML slides, Excel, or Word file inside the workspace. In the document scene, pptx/docx/pdf are deferred to user-confirmed export; write html/md drafts under outputs/drafts/ instead. For government writing PDF/DOCX prefer document.create_pdf or document.create_docx with structured sections. Required: targetPath under outputs/. format must be pdf|pptx|html|xlsx|docx (never page size a4). For presentations default format=html. design theme from this deck's subject and pass theme {name,mood,accent,ink,surface}; accent/ink/surface are hex colors. Do not reuse one fixed palette. When the presentation team has selected a shared theme, also pass theme.id as magazine, swiss, or workplace. When the user picked a SkillHub PPT template, follow outputs/drafts/.ppt-template-prompt.md and only that pack. Include chart (统计图), timeline/process (阶段图), and image-slot (展示图, imagePlaceholder only while drafting) slides—not text-only decks. Do not call image_generate until the user confirms export. Pass plain text/Markdown only—never HTML/XML document dumps.",
       kind: "write",
       risk: "medium",
       requiresApproval: false,
@@ -834,7 +848,7 @@ export function createBuiltinToolRegistry() {
           format: {
             type: "string",
             enum: ["pdf", "pptx", "html", "xlsx", "docx"],
-            description: "File format only. Never pass page size values such as a4 or letter. Use html for web-first slide decks; pptx also writes a companion .slides.html."
+            description: "File format only. Never pass page size values such as a4 or letter. Use html for the web element canvas; pptx is created only after the user confirms export."
           },
           title: { type: "string" },
           subtitle: { type: "string" },
@@ -898,8 +912,8 @@ export function createBuiltinToolRegistry() {
                     additionalProperties: false
                   }
                 },
-                imagePath: { type: "string", description: "Workspace-relative PNG/JPG path (outputs/ or .newbrain/generated-media/image/)" },
-                imagePlaceholder: { type: "string", description: "Placeholder text when imagePath is not yet available" },
+                imagePath: { type: "string", description: "Workspace-relative PNG/JPG path filled only after the user confirms export" },
+                imagePlaceholder: { type: "string", description: "Placeholder label for an image slot while the deck is still an HTML canvas" },
                 caption: { type: "string" },
                 columns: {
                   type: "array",
@@ -1254,7 +1268,7 @@ function createStructuredDocumentTool(format) {
     name: `document.create_${format}`,
     title: format === "pdf" ? "Create PDF document" : "Create Word document",
     description: [
-      `Create a real .${extension} file from structured plain-text sections (OpenClaw-style encapsulation).`,
+      `Create a .${extension} file from structured plain-text sections. In the document scene this first writes a Markdown draft under outputs/drafts/; the user must confirm export before the Office file is created.`,
       "Required: title. Prefer sections:[{heading,body,bullets}].",
       format === "docx"
         ? "For 对照表 / comparison tables, pass rows:[[\"列1\",\"列2\"],[\"...\",\"...\"]] or Markdown pipe tables in body so Word keeps a real table."

@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { PreviewPlacement } from "./desktop-model";
 import { MarkdownMessage } from "./MarkdownMessage";
@@ -8,6 +8,7 @@ import { speechTextForPreview } from "./preview-speech-text";
 import { previewFolderOpenRequest } from "./preview-folder-open";
 import { absoluteWorkspaceFilePath, planPreviewSystemOpen, planPreviewVsCodeOpen } from "./preview-file-menu";
 import { nextBrainToolsPlacement } from "./brain-tools-expand";
+import { splitFilePreviewLines } from "./file-preview-lines.ts";
 import { resolveSidebarButtonClick } from "./sidebar-button-click";
 import { planSoftwareLinkActivate } from "./software-link-window";
 import { planAutomationThreadTarget } from "../../shared/automation-thread-recovery";
@@ -63,11 +64,28 @@ import {
 import {
   COMPOSER_TEXTAREA_DEFAULT_HEIGHT,
   COMPOSER_TEXTAREA_HEIGHT_STORAGE_KEY,
-  COMPOSER_TEXTAREA_MAX_HEIGHT,
+  COMPOSER_TEXTAREA_MIN_HEIGHT,
+  composerTextareaMaxHeight,
+  nextComposerTextareaAutoHeight,
   nextComposerTextareaHeight,
   readStoredComposerTextareaHeight
 } from "./composer-resize.ts";
+import {
+  composerDraftKey,
+  nextComposerDraftRecord,
+  shouldClearComposerDraftAfterSend
+} from "./composer-draft-policy.ts";
 import { SidebarIcon } from "./SidebarIcon";
+import { SidebarIdentityBadge } from "./SidebarIdentityBadge";
+import {
+  IDENTITY_AVATAR_PRESET_OPTIONS,
+  defaultIdentityAvatarPreset,
+  isCustomIdentityAvatar,
+  isIdentityAvatarPreset,
+  identityPetTone,
+  resolveIdentityAvatarSrc
+} from "./identity-avatar";
+import { ScrollToBottomButton } from "./ScrollToBottomButton";
 import { buildResearchWritingSources, defaultResearchWritingSession, researchWritingStorageKey, type DynamicResearchIntakeQuestion, type DynamicResearchPlanStep, type ResearchWritingSession } from "./research-writing";
 import { isCustomModelSelection } from "../../shared/custom-model-endpoint";
 import { CustomModelEndpointMenu } from "./CustomModelEndpointMenu";
@@ -90,6 +108,7 @@ import {
   shouldShowAssistantMessageActions,
   threadStillNeedsApproval
 } from "./thread-activity-policy";
+import { resolveGoalOwnerConversationTurnId } from "./goal-owner-turn.ts";
 import { stripApprovalWaitNotice } from "../../shared/approval-wait-notice.ts";
 import { sortCodexSidebarThreads, type CodexSidebarSortMode } from "./codex-sidebar-model";
 import {
@@ -122,7 +141,7 @@ import { HolonWorkspace } from "./HolonWorkspace";
 import { ExpertsMarketplace } from "./ExpertsMarketplace";
 import { WorkspaceArtifactViewerHost } from "./artifact-viewer-registry";
 import { DocumentAnnotationLayer } from "./DocumentAnnotationLayer";
-import { annotationPageNumber, attachMarkOverlay, buildAnnotationChatReference, bindDocxPreviewParagraphs, buildMarkingAnchor, documentAnchorsNeedChunkRefresh, isValidDocumentMarkRect, linesFromPreviewRect, resolveDocxAnchorFromMark, resolveMarkdownAnchorFromMark, resolvePdfAnchorFromMark, resolvePptxAnchorFromMark, resolveTxtAnchorFromMark, resolveXlsxAnchorFromMark } from "./document-annotation-policy";
+import { annotationPageNumber, attachMarkOverlay, buildAnnotationChatReference, bindDocxPreviewParagraphs, buildMarkingAnchor, documentAnchorsNeedChunkRefresh, formatHtmlSlideElementLocation, isValidDocumentMarkRect, linesFromPreviewRect, resolveDocxAnchorFromMark, resolveMarkdownAnchorFromMark, resolvePdfAnchorFromMark, resolvePptxAnchorFromMark, resolveTxtAnchorFromMark, resolveXlsxAnchorFromMark } from "./document-annotation-policy";
 import { planDocumentMarkSend } from "./document-mark-send-policy";
 import { captureAnnotationSnapshot, dataUrlToArrayBuffer, resolveAnnotationSnapshotPreview } from "./document-annotation-snapshot";
 import { DocumentMarkingLayer, DocumentMarkPromptProvider } from "./DocumentMarkingLayer";
@@ -143,8 +162,12 @@ import { MusicDawShell } from "./MusicDawShell";
 import { DataWorkspace } from "./DataWorkspace";
 import { DataJuliusShell } from "./DataJuliusShell";
 import { SoftwareWorkspace } from "./SoftwareWorkspace";
+import { BrowserPagePreviewPanel } from "./BrowserPagePreviewPanel";
+import { formatBrowserPageMarkPrompt, parseBrowserPageMarkPrompt } from "../../shared/browser-page-mark";
+import { PageMarkChatCard } from "./PageMarkChatCard";
 import { FlowWorkspace } from "./FlowWorkspace";
 import { DocumentWorkspace } from "./DocumentWorkspace";
+import { documentStylePreviewCss, type DocumentCanvasStyleCard } from "../../shared/document-canvas-session";
 import { WorkspaceSectionEditor } from "./WorkspaceSectionEditor";
 import {
   INTERNAL_CHAT_WORKSPACE_ID,
@@ -159,7 +182,6 @@ import {
   restoreBrainWorkspaceSelection,
   selectBrainWorkspace
 } from "./workspace-selection";
-import { shouldClearComposerOnProjectSelect } from "./composer-project-select";
 
 const fallbackBrainWorkspaces = brainWorkspaceModes.map((workspace) => ({ ...workspace, enabled: true }));
 
@@ -195,13 +217,14 @@ const brainWorkspaceCapabilityTabs: Record<BrainWorkspaceKey, ReadonlyArray<{ ke
     { key: "chart", label: "图表" }, { key: "flow", label: "决策 Flow" }
   ],
   software: [
+    { key: "preview", label: "预览" },
     { key: "terminal", label: "终端" }, { key: "code", label: "代码" },
     { key: "test", label: "测试" }, { key: "deploy", label: "部署" },
     { key: "flow", label: "Flow" }, { key: "files", label: "项目文件" }
   ],
   document: [
-    { key: "preview", label: "文稿" }, { key: "review", label: "审校" },
-    { key: "files", label: "项目与文件" }
+    { key: "preview", label: "文稿" }, { key: "slides", label: "PPT" },
+    { key: "review", label: "审校" }, { key: "files", label: "项目与文件" }
   ]
 };
 import { WorkspaceHtmlViewer } from "./workspace-html-viewer";
@@ -217,11 +240,19 @@ import { clearStaleThreadApprovalInCatalog, markThreadApprovalSettlingInCatalog 
 import {
   findLivePendingApprovalActivity,
   markApprovalActivitiesSettling,
-  resolveEffectiveApproval
+  resolveEffectiveApproval,
+  shouldRetainSettledApprovalGuard,
+  stripSettledApprovalFromSnapshot
 } from "./assistant-activity-merge";
 import { recoverActiveThreadRetry } from "./generation-failure-recovery";
 import { GovernmentWritingSpecification } from "./GovernmentWritingSpecification";
 import { mergeRefreshedModelConfig } from "./model-config-refresh";
+import {
+  filterComposerVisibleModelIds,
+  filterComposerVisibleSkills,
+  isComposerHiddenModelId,
+  isComposerHiddenSkillName
+} from "../../shared/composer-specialty-model-ids.ts";
 import { combineComposerQuote } from "./composer-quote";
 import {
   composerQueueForThread,
@@ -244,6 +275,13 @@ import {
   shouldShowAppUpdateAutoPrompt
 } from "./app-update-progress-copy";
 import { AppUpdateDialog } from "./AppUpdateDialog";
+import { ReleaseTour15 } from "./release-tour-1-5";
+import {
+  markReleaseTourCompletion,
+  readReleaseTourCompletion,
+  shouldCelebrateMilestoneUpgrade,
+  shouldStartReleaseTour
+} from "./release-tour-policy";
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
@@ -587,7 +625,7 @@ const releasedFullAccessApprovalIds = new Set<string>();
 export function WorkspaceModules(ctx: any) {
   const { previewMode } = ctx;
   const { WorkspaceTree, isSettingsFeature, activeFeature, setActiveFeature, featureItems, showsFeaturePanel, activeFeatureItem, renderFeaturePanel, projectsCollapsed, setProjectsCollapsed, workspaceCatalog, setWorkspaceCatalog, expandedWorkspaceIds, setExpandedWorkspaceIds, sortProjectsAscending, setSortProjectsAscending, showAddWorkspacePanel, setShowAddWorkspacePanel, newWorkspaceName, setNewWorkspaceName, newWorkspacePath, setNewWorkspacePath, api, createWorkspace, createBlankProject, addExistingProject, visibleWorkspaceCatalog, selectedWorkspace, workspaceHeaderStatus, snapshot, setSnapshot, syncSnapshot, expandedThreadListWorkspaceIds, setExpandedThreadListWorkspaceIds, sortThreadsForMenu, setSelectedWorkspaceId, setSelectedThreadId, selectWorkspaceThread, setArchivedThreadIds, setUnreadThreadIds, pinnedThreadIds, unreadThreadIds, threadContextMenu, setThreadContextMenu, handleThreadMenuAction, formatRelativeTimeLabel, formatSearchKind, reviewDrawerOpen, setReviewDrawerOpen, treeNodes, expandedPaths, activeTreePath, searchFilePreview, setSearchFilePreview, setExpandedPaths, setActiveTreePath, setPatchForm, setPreviewMode, setPreviewPlacement, runAction, displayUserAvatar, displayUserName, displayUserPlan, showAccountMenu, setShowAccountMenu, setActiveSettingsSection, handleLogout, title, previewPlacement, renderPreviewHeaderActions, errorMessage, setErrorMessage, conversationTurns, writeClipboard, setQuestion, composerImages, setComposerImages, queuedComposerDraft, setQueuedComposerDraft, queuedComposerDraftRef, questionRef, timelineItems, assistantActivities, assistantStartedAt, lastAssistantElapsedSeconds, selectedThread, activeThreadIds = [], activeThreadRequestIds = {}, liveModelContent = {}, liveReasoningSummaries = {}, settleApprovalRequest, settleLiveApprovalActivities, updateThreadMessages, selectedWorkspaceId, selectedThreadId, forkCurrentAnswer, selectedComposerTools, handleRemoveComposerTool, renderComposerToolFields, question, isAskingModel, isGlobalModelBusy, composerPermission, setComposerPermission, composerWorkspaceContext, setComposerWorkspaceContext, setShowMcpToolPicker, showMcpToolPicker, mcpDiscoveredTools, mcpServers, mcpDraft, setMcpDraft, editingMcpId, mcpHealth, mcpInspection, testingMcpId, resetMcpDraft, loadMcpDraft, handleSaveMcpServer, handleDeleteMcpServer, handleToggleMcpServer, handleTestMcpServer, handleInspectMcpServer, handleInsertMcpTool, modelConfig, setModelConfig, askModel, cancelCurrentModelRequest, shellCommand, setShellCommand, chatStatus, setChatStatus, renderPreviewPanel, renderSettingsWorkspace, searchQuery, setSearchQuery, searchResults, showSearchDialog, setShowSearchDialog, isComposingNewThread, setIsComposingNewThread, newThreadScope, setNewThreadScope, chatUsesProject, setChatUsesProject, desktopPreferences, saveDesktopPreferences, featureConfig, setFeatureConfig, skillDraft, setSkillDraft, pluginDraft, setPluginDraft, automationDraft, setAutomationDraft, resetFeatureDraft, loadFeatureDraft, saveFeature, editingFeatureId } = ctx;
-  const { selectedComposerSkill, setSelectedComposerSkill, bindThreadComposerSkill, setSelectedComposerTools, composerSkillContext, setComposerSkillContext, composerModes, setComposerModes, usageExceptionFeedbackPreview, usageExceptionFeedbackBusy, cancelUsageExceptionFeedback, confirmUsageExceptionFeedback, reportGenerationFailureFeedback, appUpdateStatus, appUpdateBusy, appUpdateProgress, appUpdateDiscoverOpen, appUpdateApplied, startDesktopAppUpdate, applyDesktopAppUpdate, skipDesktopAppUpdate, dismissAppUpdateProgress, dismissAppUpdateDiscover, dismissAppliedAppUpdate } = ctx;
+  const { selectedComposerSkill, setSelectedComposerSkill, bindThreadComposerSkill, setSelectedComposerTools, composerSkillContext, setComposerSkillContext, composerModes, setComposerModes, usageExceptionFeedbackPreview, usageExceptionFeedbackBusy, cancelUsageExceptionFeedback, confirmUsageExceptionFeedback, reportGenerationFailureFeedback, appUpdateStatus, appUpdateBusy, appUpdateProgress, appUpdateDiscoverOpen, appUpdateApplied, appUpdateAppliedHydrated, startDesktopAppUpdate, applyDesktopAppUpdate, skipDesktopAppUpdate, dismissAppUpdateProgress, dismissAppUpdateDiscover, dismissAppliedAppUpdate } = ctx;
   const releaseInactiveModelRequest = ctx.releaseInactiveModelRequest;
   const [hoveredThread, setHoveredThread] = useState<any>(null);
   const [sidebarProjectOrder, setSidebarProjectOrder] = useState<string[]>(() => {
@@ -700,6 +738,32 @@ export function WorkspaceModules(ctx: any) {
   const [htmlPreviewRefreshToken, setHtmlPreviewRefreshToken] = useState(0);
   const [blankProjectDialogOpen, setBlankProjectDialogOpen] = useState(false);
   const [blankProjectName, setBlankProjectName] = useState("New project");
+  const [blankProjectDirectory, setBlankProjectDirectory] = useState("");
+  async function rememberProjectDirectory(directory: string) {
+    const next = String(directory || "").trim();
+    if (!next || typeof saveDesktopPreferences !== "function") return next;
+    await saveDesktopPreferences({
+      ...desktopPreferences,
+      projects: { defaultDirectory: next }
+    }, { statusMessage: null });
+    return next;
+  }
+  async function chooseProjectDirectory(current = "") {
+    if (!api?.selectWorkspaceFolder) return "";
+    const picked = await api.selectWorkspaceFolder({
+      defaultPath: current,
+      title: "选择项目目录"
+    });
+    const directory = String(picked || "").trim();
+    if (!directory) return "";
+    await rememberProjectDirectory(directory);
+    return directory;
+  }
+  async function ensureProjectDirectory() {
+    const saved = String(desktopPreferences?.projects?.defaultDirectory || "").trim();
+    if (saved) return saved;
+    return chooseProjectDirectory("");
+  }
   const [brainWorkspaces, setBrainWorkspaces] = useState<any[]>([]);
   const [brainProjects, setBrainProjects] = useState<any[]>([]);
   const [brainRecentProjects, setBrainRecentProjects] = useState<any[]>([]);
@@ -732,9 +796,9 @@ export function WorkspaceModules(ctx: any) {
   const [deliveryPreferenceChip, setDeliveryPreferenceChip] = useState<DeliveryPreferenceChipState>(EMPTY_DELIVERY_PREFERENCE_CHIP);
   const [deliveryPreferenceBusy, setDeliveryPreferenceBusy] = useState(false);
   const composerTextareaHeightRef = useRef(composerTextareaHeight);
+  const composerTextareaManualFloorRef = useRef(0);
   useEffect(() => {
     composerTextareaHeightRef.current = composerTextareaHeight;
-    try { localStorage.setItem(COMPOSER_TEXTAREA_HEIGHT_STORAGE_KEY, String(composerTextareaHeight)); } catch { /* ignore */ }
   }, [composerTextareaHeight]);
   const startComposerTextareaResize = useCallback((event: React.PointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
@@ -745,12 +809,15 @@ export function WorkspaceModules(ctx: any) {
     const startHeight = composerTextareaHeightRef.current;
     handle.setPointerCapture?.(event.pointerId);
     const onMove = (moveEvent: PointerEvent) => {
-      setComposerTextareaHeight(nextComposerTextareaHeight(startHeight, startY, moveEvent.clientY));
+      const next = nextComposerTextareaHeight(startHeight, startY, moveEvent.clientY, window.innerHeight);
+      composerTextareaManualFloorRef.current = next;
+      setComposerTextareaHeight(next);
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       window.removeEventListener("pointercancel", onUp);
+      try { localStorage.setItem(COMPOSER_TEXTAREA_HEIGHT_STORAGE_KEY, String(composerTextareaHeightRef.current)); } catch { /* ignore */ }
       try { handle.releasePointerCapture?.(event.pointerId); } catch { /* ignore */ }
     };
     window.addEventListener("pointermove", onMove);
@@ -769,6 +836,7 @@ export function WorkspaceModules(ctx: any) {
   const [brainChangeSets, setBrainChangeSets] = useState<any[]>([]);
   const [brainChangeSetPreview, setBrainChangeSetPreview] = useState<any>(null);
   const [documentAnnotationActive, setDocumentAnnotationActive] = useState(false);
+  const [documentCanvasStyleCard, setDocumentCanvasStyleCard] = useState<DocumentCanvasStyleCard | null>(null);
   const [pptxChatCollapsed, setPptxChatCollapsed] = useState(false);
   const [documentAnnotationCandidate, setDocumentAnnotationCandidate] = useState<any>(null);
   const [documentAnnotationInstruction, setDocumentAnnotationInstruction] = useState("");
@@ -804,6 +872,8 @@ export function WorkspaceModules(ctx: any) {
   });
   /** side = 右侧 Tools；center = 放大占主区；hidden = 收起 */
   const [brainResourcePlacement, setBrainResourcePlacement] = useState<"side" | "center" | "hidden">("side");
+  const [bottomTerminalOpen, setBottomTerminalOpen] = useState(false);
+  const [releaseTourOpen, setReleaseTourOpen] = useState(false);
   const [brainWorkspaceSelection, setBrainWorkspaceSelection] = useState(initialBrainWorkspaceSelection.current.selection);
   const [brainWorkspaceMigrated, setBrainWorkspaceMigrated] = useState(initialBrainWorkspaceSelection.current.migrated);
   const selectedBrainWorkspaceKey = brainWorkspaceSelection.selectedWorkspaceKey;
@@ -818,6 +888,16 @@ export function WorkspaceModules(ctx: any) {
   const initialBrainCatalog = brainWorkspaceSelection.catalogs[selectedBrainWorkspaceKey];
   const [selectedBrainProjectId, setSelectedBrainProjectId] = useState(initialBrainCatalog?.projectId || "");
   const [selectedBrainConversationId, setSelectedBrainConversationId] = useState(initialBrainCatalog?.conversationId || "");
+  useEffect(() => {
+    if (selectedBrainWorkspaceKey !== "document" || !selectedBrainProjectId || !window.newbrain?.getDocumentCanvasSession) {
+      setDocumentCanvasStyleCard(null);
+      return;
+    }
+    void window.newbrain.getDocumentCanvasSession({ projectId: selectedBrainProjectId }).then((session) => {
+      const card = session?.styleCard;
+      setDocumentCanvasStyleCard(card?.confirmed ? card : null);
+    }).catch(() => setDocumentCanvasStyleCard(null));
+  }, [selectedBrainProjectId, selectedBrainWorkspaceKey]);
   const [selectedSidebarRow, setSelectedSidebarRow] = useState<string | null>(() => {
     try {
       return localStorage.getItem(LEGACY_SIDEBAR_ROW_STORAGE_KEY);
@@ -825,23 +905,107 @@ export function WorkspaceModules(ctx: any) {
       return null;
     }
   });
-  const previousSidebarRowForComposerRef = useRef(selectedSidebarRow);
-  const clearComposerDraftOnProjectSelect = useCallback(() => {
-    // Project home is a fresh compose surface; chat drafts must not leak in.
-    // Prefer setValue so the textarea clears even when resetKey is unchanged
-    // (e.g. already composing a new thread with no selectedThreadId).
-    composerTextareaRef.current?.setValue("");
-    setQuestion("");
-    if (questionRef) questionRef.current = "";
-    setComposerLayoutDraft("");
-  }, [questionRef, setQuestion]);
-  useEffect(() => {
-    const previous = previousSidebarRowForComposerRef.current;
-    const next = selectedSidebarRow;
-    previousSidebarRowForComposerRef.current = next;
-    if (!shouldClearComposerOnProjectSelect({ previousRow: previous, nextRow: next })) return;
-    clearComposerDraftOnProjectSelect();
-  }, [clearComposerDraftOnProjectSelect, selectedSidebarRow]);
+  const composerDraftBucketKey = composerDraftKey({
+    sidebarRow: selectedSidebarRow,
+    threadId: selectedThreadId,
+    brainConversationId: String(selectedSidebarRow || "").startsWith("brain-conversation:")
+      ? selectedBrainConversationId
+      : "",
+    isComposingNewThread,
+    sceneKey: selectedBrainWorkspaceKey,
+    projectId: selectedWorkspace?.id
+  });
+  const composerDraftKeyRef = useRef("");
+  const composerDraftCacheRef = useRef<Record<string, string>>({});
+  const composerDraftPersistTimerRef = useRef<number | null>(null);
+  const persistComposerDraftBucket = (key: string, content: string) => {
+    if (!key) return;
+    const next = nextComposerDraftRecord(content);
+    composerDraftCacheRef.current[key] = next.delete ? "" : next.content;
+    const save = api?.saveComposerDraft ?? window.newbrain?.saveComposerDraft;
+    void save?.({ key, content: next.delete ? "" : next.content }).catch(() => undefined);
+  };
+  const syncComposerAutoHeight = (content: string) => {
+    const el = document.querySelector<HTMLTextAreaElement>('[data-testid="composer-input"]');
+    let scrollHeight = COMPOSER_TEXTAREA_DEFAULT_HEIGHT;
+    if (el) {
+      const previousHeight = el.style.height;
+      el.style.height = `${COMPOSER_TEXTAREA_MIN_HEIGHT}px`;
+      scrollHeight = el.scrollHeight;
+      el.style.height = previousHeight;
+    }
+    setComposerTextareaHeight(nextComposerTextareaAutoHeight({
+      content,
+      scrollHeight,
+      viewportHeight: window.innerHeight,
+      manualFloor: composerTextareaManualFloorRef.current
+    }));
+  };
+  const applyComposerDraftToUi = (content: string) => {
+    const text = String(content || "");
+    composerTextareaRef.current?.setValue(text);
+    setQuestion(text);
+    if (questionRef) questionRef.current = text;
+    setComposerLayoutDraft(text);
+    syncComposerAutoHeight(text);
+  };
+  const overwriteComposerDraft = (content: string, key = composerDraftBucketKey) => {
+    persistComposerDraftBucket(key, content);
+    applyComposerDraftToUi(content);
+  };
+  useLayoutEffect(() => {
+    const previous = composerDraftKeyRef.current;
+    const next = composerDraftBucketKey;
+    const liveTextarea = composerTextareaRef.current?.getValue();
+    const previousCached = previous ? composerDraftCacheRef.current[previous] : undefined;
+    if (previous && previous !== next) {
+      persistComposerDraftBucket(previous, liveTextarea ?? question);
+    }
+    composerDraftKeyRef.current = next;
+    const cached = composerDraftCacheRef.current[next];
+    const incoming = String(question || "");
+    const seededFromPrompt = Boolean(
+      previous
+      && previous !== next
+      && incoming
+      && incoming !== String(liveTextarea ?? "")
+      && incoming !== String(previousCached ?? "")
+    );
+    if (typeof cached === "string") {
+      applyComposerDraftToUi(cached);
+      return;
+    }
+    if (seededFromPrompt) {
+      persistComposerDraftBucket(next, incoming);
+      applyComposerDraftToUi(incoming);
+      return;
+    }
+    if (previous && previous !== next) applyComposerDraftToUi("");
+    let cancelled = false;
+    const snapshot = composerDraftCacheRef.current[next] ?? "";
+    void (async () => {
+      const load = api?.getComposerDraft ?? window.newbrain?.getComposerDraft;
+      let content = "";
+      try {
+        const record = await load?.({ key: next });
+        content = record?.content || "";
+        if (!content && next.startsWith("brain-conversation:")) {
+          const conversationId = next.slice("brain-conversation:".length);
+          const legacy = await window.newbrain?.getBrainDraft?.({ conversationId });
+          content = legacy?.content || "";
+          if (content) persistComposerDraftBucket(next, content);
+        }
+      } catch {
+        content = "";
+      }
+      if (cancelled) return;
+      if (composerDraftKeyRef.current !== next) return;
+      if ((composerDraftCacheRef.current[next] ?? "") !== snapshot) return;
+      composerDraftCacheRef.current[next] = content;
+      applyComposerDraftToUi(content);
+    })();
+    return () => { cancelled = true; };
+  }, [composerDraftBucketKey]);
   const [brainWorkspaceMenuOpen, setBrainWorkspaceMenuOpen] = useState(false);
   const [brainWorkspaceBusy, setBrainWorkspaceBusy] = useState(false);
   const [brainWorkspaceAvailability, setBrainWorkspaceAvailability] = useState<"loading" | "ready" | "unavailable">("loading");
@@ -881,6 +1045,17 @@ export function WorkspaceModules(ctx: any) {
     return () => frame.classList.remove("brain-tools-expanded");
   }, [brainResourcePlacement]);
   useEffect(() => {
+    if (releaseTourOpen) return;
+    if (appUpdateAppliedHydrated === false) return;
+    if (shouldStartReleaseTour({
+      currentVersion: appUpdateStatus?.currentVersion,
+      appliedVisible: Boolean(appUpdateApplied),
+      completion: readReleaseTourCompletion()
+    })) {
+      setReleaseTourOpen(true);
+    }
+  }, [appUpdateApplied, appUpdateAppliedHydrated, appUpdateStatus?.currentVersion, releaseTourOpen]);
+  useEffect(() => {
     if (brainResourcePlacement !== "center" || previewPlacement !== "center" || previewMode === "empty") return;
     setPreviewPlacement("hidden");
   }, [brainResourcePlacement, previewMode, previewPlacement, setPreviewPlacement]);
@@ -900,6 +1075,16 @@ export function WorkspaceModules(ctx: any) {
     window.addEventListener("newbrain:app-command", onAppCommand as EventListener);
     return () => window.removeEventListener("newbrain:app-command", onAppCommand as EventListener);
   }, [brainResourcePlacement, previewPlacement, setPreviewPlacement]);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
+      if (event.key !== "j" && event.key !== "J") return;
+      event.preventDefault();
+      setBottomTerminalOpen((open) => !open);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
   const attachBrainResourcePanel = useCallback((node: HTMLElement | null) => {
     brainResourcePanelRef.current = node;
     node?.closest<HTMLElement>(".workspace-frame")?.style.setProperty("--brain-resource-panel-width", `${brainResourceWidth}px`);
@@ -1182,6 +1367,97 @@ export function WorkspaceModules(ctx: any) {
       persistedBrainPrefsKeyRef.current = "";
     });
   }, [brainWorkspaceSelection, brainWorkspaceMigrated, desktopPreferences, saveDesktopPreferences]);
+  const persistDesktopPetEnabled = (enabled: boolean) => {
+    if (typeof saveDesktopPreferences !== "function" || !desktopPreferences) return;
+    void saveDesktopPreferences({
+      ...desktopPreferences,
+      pet: { enabled }
+    }, { statusMessage: enabled ? "已打开芯芯" : "已关闭芯芯" });
+  };
+  const desktopPetEnabled = desktopPreferences?.pet?.enabled === true;
+  const displayUserNickname = ctx.displayUserNickname || "";
+  const displayUserBadges = Array.isArray(ctx.displayUserBadges) ? ctx.displayUserBadges : [];
+  const identityAvatarInputRef = useRef<HTMLInputElement | null>(null);
+  const identityAvatarWrapRef = useRef<HTMLDivElement | null>(null);
+  const [editingNickname, setEditingNickname] = useState(false);
+  const [nicknameDraft, setNicknameDraft] = useState("");
+  const [showAvatarPicker, setShowAvatarPicker] = useState(false);
+  const persistAccountIdentity = async (next: { nickname?: string; avatar?: string }) => {
+    if (isIdentityAvatarPreset(next.avatar) && isCustomIdentityAvatar(String(displayUserAvatar || ""))) return;
+    const merged = { ...(ctx.accountProfile || {}), ...next };
+    try { localStorage.setItem("newbrain.accountProfile.v1", JSON.stringify(merged)); } catch { /* best effort */ }
+    ctx.onAccountProfileChange?.(merged);
+    if (ctx.setAuthStatus) {
+      ctx.setAuthStatus((current: any) => current?.user
+        ? { ...current, user: { ...current.user, ...next } }
+        : current);
+    }
+    if (typeof api?.updateAccountProfile !== "function") return;
+    try {
+      let payload = next;
+      if (isIdentityAvatarPreset(next.avatar)) {
+        try {
+          const result = await api.updateAccountProfile(payload);
+          applyIdentityProfileResult(result);
+          return;
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
+          if (!/data URL|preset/i.test(message)) throw error;
+          const src = resolveIdentityAvatarSrc(next.avatar);
+          const blob = await fetch(src).then((response) => response.blob());
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(String(reader.result || ""));
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+          payload = { ...next, avatar: String(dataUrl) };
+        }
+      }
+      const result = await api.updateAccountProfile(payload);
+      applyIdentityProfileResult(result);
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const applyIdentityProfileResult = (result: { user?: Record<string, unknown>; local?: boolean } | null | undefined) => {
+    const user = result?.user;
+    if (user && ctx.setAuthStatus) {
+      ctx.setAuthStatus((current: any) => current?.user
+        ? { ...current, user: { ...current.user, ...user } }
+        : current);
+    }
+    setChatStatus?.(result?.local ? "已保存到本机。登录后会同步到服务端。" : "网名和头像已同步到服务端。");
+  };
+  const saveIdentityAvatar = (file?: File | null) => {
+    if (!file) return;
+    if (!file.type.startsWith("image/")) {
+      setErrorMessage("请选择图片文件。");
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      setErrorMessage("头像文件不能超过 2 MB。");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => setErrorMessage("头像读取失败，请换一张图片再试。");
+    reader.onload = () => void persistAccountIdentity({ avatar: String(reader.result || "") });
+    reader.readAsDataURL(file);
+  };
+  const identityAvatarValue = String(displayUserAvatar || "");
+  const identityAvatarSrc = resolveIdentityAvatarSrc(identityAvatarValue)
+    || resolveIdentityAvatarSrc(defaultIdentityAvatarPreset(displayUserName));
+  const identityPetGender = identityPetTone(identityAvatarValue, displayUserName);
+  const identityGenderChosen = isIdentityAvatarPreset(identityAvatarValue) || isCustomIdentityAvatar(identityAvatarValue);
+  useEffect(() => {
+    if (!showAvatarPicker) return undefined;
+    const onPointerDown = (event: MouseEvent) => {
+      if (identityAvatarWrapRef.current?.contains(event.target as Node)) return;
+      setShowAvatarPicker(false);
+    };
+    document.addEventListener("mousedown", onPointerDown);
+    return () => document.removeEventListener("mousedown", onPointerDown);
+  }, [showAvatarPicker]);
   useEffect(() => {
     setBrainWorkspaceBusy(true);
     void refreshBrainProjects(selectedBrainWorkspaceKey)
@@ -1405,31 +1681,14 @@ export function WorkspaceModules(ctx: any) {
       setBrainDraft("");
       return () => { disposed = true; };
     }
-    void Promise.all([
-      window.newbrain.listBrainMessages({ conversationId: selectedBrainConversationId }),
-      window.newbrain.getBrainDraft?.({ conversationId: selectedBrainConversationId }) ?? Promise.resolve(null)
-    ]).then(([messages, draft]) => {
+    void window.newbrain.listBrainMessages({ conversationId: selectedBrainConversationId }).then((messages) => {
       if (disposed) return;
       setBrainMessages(Array.isArray(messages) ? messages : []);
-      const draftContent = draft?.content || "";
-      setBrainDraft(draftContent);
-      setQuestion(draftContent);
     }).catch((error) => {
       if (!disposed) setErrorMessage(error instanceof Error ? error.message : String(error));
     });
     return () => { disposed = true; };
   }, [selectedBrainConversationId]);
-  useEffect(() => {
-    if (!selectedBrainConversationId || !selectedBrainProjectId || !window.newbrain?.saveBrainDraft) return;
-    const timer = window.setTimeout(() => {
-      void window.newbrain?.saveBrainDraft({
-        projectId: selectedBrainProjectId,
-        conversationId: selectedBrainConversationId,
-        content: brainDraft
-      }).catch((error) => setErrorMessage(error instanceof Error ? error.message : String(error)));
-    }, 350);
-    return () => window.clearTimeout(timer);
-  }, [brainDraft, selectedBrainConversationId, selectedBrainProjectId]);
   useEffect(() => {
     let disposed = false;
     if (!selectedBrainProjectId) {
@@ -1704,6 +1963,8 @@ export function WorkspaceModules(ctx: any) {
   const [customModelError, setCustomModelError] = useState("");
   const [customModelSaving, setCustomModelSaving] = useState(false);
   const customModelsLoadedRef = useRef(false);
+  /** Skip getModelConfig on every chip click — Windows path hits /v1/models and hitchs the open animation. */
+  const modelCatalogRefreshAtRef = useRef(0);
   const [reasoningMenuPosition, setReasoningMenuPosition] = useState<ComposerPickerMenuPosition | null>(null);
   const reasoningPickerWrapRef = useRef<HTMLDivElement | null>(null);
   const [composerSpeed, setComposerSpeed] = useState<"standard" | "fast">("standard");
@@ -1807,16 +2068,11 @@ export function WorkspaceModules(ctx: any) {
     return () => { cancelled = true; };
   }, [selectedThread?.id, activeFeature]);
   useEffect(() => {
-    if (!selectedBrainConversationId || selectedSidebarRow !== `brain-conversation:${selectedBrainConversationId}`) return;
-    const timer = window.setTimeout(() => {
-      const next = composerTextareaRef.current?.getValue() ?? composerLayoutDraft ?? question;
-      setBrainDraft((current) => (current === next ? current : next));
-    }, 400);
-    return () => window.clearTimeout(timer);
-  }, [composerLayoutDraft, question, selectedBrainConversationId, selectedSidebarRow]);
-  useEffect(() => {
     setComposerLayoutDraft(question);
-  }, [question, selectedThreadId, selectedBrainConversationId, isComposingNewThread]);
+    const key = composerDraftKeyRef.current;
+    if (!key) return;
+    composerDraftCacheRef.current[key] = String(question || "");
+  }, [question]);
   const [isListening, setIsListening] = useState(false);
   // The Web Speech API constructor exists in Electron but depends on a Google
   // speech backend that is not bundled, so it fails at runtime. Once a recognition
@@ -1933,6 +2189,8 @@ export function WorkspaceModules(ctx: any) {
   const wasAskingForScrollRef = useRef(false);
   const [showJumpToLatest, setShowJumpToLatest] = useState(false);
   const synchronizedCompletedGoalRef = useRef("");
+  /** Keeps a completed goal card on its owning turn across later user messages. */
+  const pinnedCompleteGoalTurnRef = useRef<{ goalId: string; turnId: string } | null>(null);
   const researchIntakeGenerationRef = useRef(0);
   const researchIntakeDraftRef = useRef<any>(null);
   const skipResearchPersistRef = useRef(false);
@@ -2012,7 +2270,30 @@ export function WorkspaceModules(ctx: any) {
     activeThreadRequestIds: activeThreadRequestIds || {}
   });
   const activeStreamContent = activeReasoningRequestId ? String(liveModelContent[activeReasoningRequestId] || "") : "";
-  const goalOwnerTurnId = goalExecution?.goal?.turnId || conversationTurns.at(-1)?.id || "";
+  const goalStatus = String(goalExecution?.goal?.status || "");
+  const goalId = String(goalExecution?.goal?.goalId || "");
+  if (goalStatus !== "complete" || !goalId) {
+    pinnedCompleteGoalTurnRef.current = null;
+  }
+  const mappedGoalOwnerTurnId = resolveGoalOwnerConversationTurnId({
+    goalTurnId: goalExecution?.goal?.turnId,
+    goalStatus,
+    conversationTurns,
+    events: snapshot?.events,
+    pinnedCompleteTurnId:
+      pinnedCompleteGoalTurnRef.current?.goalId === goalId
+        ? pinnedCompleteGoalTurnRef.current.turnId
+        : ""
+  });
+  if (
+    goalStatus === "complete"
+    && goalId
+    && mappedGoalOwnerTurnId
+    && pinnedCompleteGoalTurnRef.current?.goalId !== goalId
+  ) {
+    pinnedCompleteGoalTurnRef.current = { goalId, turnId: mappedGoalOwnerTurnId };
+  }
+  const goalOwnerTurnId = mappedGoalOwnerTurnId;
   const showGovernmentSpecification = Boolean(
     RESEARCH_WRITING_PRODUCT_ENABLED
     && governmentSpecification
@@ -2263,7 +2544,7 @@ export function WorkspaceModules(ctx: any) {
     }
   }, [selectedComposerSkill?.name]);
 
-  const availableComposerSkills = [
+  const availableComposerSkills = filterComposerVisibleSkills([
     ...(featureConfig?.skills ?? []).filter((skill: any) =>
       skill.status === "enabled"
       && (RESEARCH_WRITING_PRODUCT_ENABLED || skill.name !== RESEARCH_WRITING_SKILL)
@@ -2279,7 +2560,7 @@ export function WorkspaceModules(ctx: any) {
       : [])
   ].filter((skill: any, index: number, skills: any[]) =>
     skills.findIndex((candidate: any) => candidate.name === skill.name) === index
-  );
+  ));
 
   async function requestNextResearchIntake(
     history: Array<{ question: string; answer: string }>,
@@ -2335,6 +2616,7 @@ export function WorkspaceModules(ctx: any) {
           createdAt: new Date().toISOString()
         };
         researchIntakeDraftRef.current = null;
+        persistComposerDraftBucket(composerDraftKeyRef.current, "");
         setQuestion("");
         setComposerImages([]);
         setSelectedComposerTools([]);
@@ -2406,6 +2688,7 @@ export function WorkspaceModules(ctx: any) {
       createdAt: new Date().toISOString()
     };
     researchIntakeDraftRef.current = null;
+    persistComposerDraftBucket(composerDraftKeyRef.current, "");
     setQuestion("");
     setComposerImages([]);
     setSelectedComposerTools([]);
@@ -2418,6 +2701,11 @@ export function WorkspaceModules(ctx: any) {
 
   function selectComposerSkill(skill: any) {
     researchIntakeGenerationRef.current += 1;
+    if (isComposerHiddenSkillName(skill?.name || skill?.id)) {
+      setChatStatus(`「${skill?.name || skill?.id}」是专项模型，不能当作对话技能使用。请改选普通技能，或关闭技能后用 Auto 对话。`);
+      setComposerMenu(null);
+      return;
+    }
     if (typeof bindThreadComposerSkill === "function") {
       bindThreadComposerSkill(selectedThread?.id || null, skill);
     } else {
@@ -2502,6 +2790,13 @@ export function WorkspaceModules(ctx: any) {
     setChatStatus("已关闭显式技能模式");
     setComposerMenu(null);
   }
+
+  useEffect(() => {
+    const leaked = String(selectedComposerSkill?.name || "").trim();
+    if (!isComposerHiddenSkillName(leaked)) return;
+    clearComposerSkill();
+    setChatStatus(`已自动关闭专项「技能」${leaked}，避免语音/视频接口报错。`);
+  }, [selectedComposerSkill?.name]);
 
   function enableComposerMode(mode: "goal" | "plan") {
     setComposerModes([mode]);
@@ -2628,7 +2923,7 @@ export function WorkspaceModules(ctx: any) {
       const details = (review.risks || []).filter((risk: any) => !risk.supported).slice(0, 12)
         .map((risk: any) => `- [${risk.label}/${risk.severity}] ${risk.claim}\n  ${risk.suggestion}`)
         .join("\n");
-      setQuestion(`请根据以下确定性事实校验结果修订当前稿件；没有来源支撑的内容不得自行补写，只能删除或标注【待核验】。\n\n未找到直接素材依据：${review.unsupported_count} 项\n${details || "- 当前扫描项均找到直接素材依据，仍需人工核对上下文口径。"}`);
+      overwriteComposerDraft(`请根据以下确定性事实校验结果修订当前稿件；没有来源支撑的内容不得自行补写，只能删除或标注【待核验】。\n\n未找到直接素材依据：${review.unsupported_count} 项\n${details || "- 当前扫描项均找到直接素材依据，仍需人工核对上下文口径。"}`);
       setChatStatus(`事实校验完成：${review.unsupported_count} 项需复核`);
     } catch (error) {
       setChatStatus(error instanceof Error ? error.message : String(error));
@@ -3333,13 +3628,26 @@ export function WorkspaceModules(ctx: any) {
     { id: "balanced", label: "均衡" },
     { id: "intelligence", label: "效果优先" }
   ] as const;
-  const composerModelOptions = [
+  // Main already projects chat-only; renderer also drops specialty ids so stale
+  // caches / dual NewBrain processes cannot keep kling/hy-image/OCR in the menu.
+  const composerModelOptions = useMemo(() => ([
     { id: "auto", label: "Auto" },
-    ...(Array.isArray(modelConfig.availableModels)
-      ? modelConfig.availableModels.map((item: any) => ({ id: item.model, label: item.label || item.model }))
-      : [])
-  ];
-  const isComposerAuto = String(modelConfig.model || "").toLowerCase() === "auto";
+    ...filterComposerVisibleModelIds(
+      Array.isArray(modelConfig.availableModels) ? modelConfig.availableModels : []
+    ).map((item: any) => ({ id: item.model, label: item.label || item.model }))
+  ]), [modelConfig.availableModels]);
+  const composerModelLabelById = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const option of composerModelOptions) {
+      map.set(option.id.toLowerCase(), option.label);
+    }
+    return map;
+  }, [composerModelOptions]);
+  // Stale pins (MiniMax 音乐 / Hy-ASR / speech…) must not appear as the chip label
+  // even for one frame — users read "{model} 中" as the active dialog model.
+  const pinnedModelId = String(modelConfig.model || "").trim();
+  const safeComposerModelId = isComposerHiddenModelId(pinnedModelId) ? "auto" : pinnedModelId;
+  const isComposerAuto = safeComposerModelId.toLowerCase() === "auto";
   const optimizeForValue = (modelConfig.optimizeFor === "cost" || modelConfig.optimizeFor === "intelligence")
     ? modelConfig.optimizeFor
     : "balanced";
@@ -3347,9 +3655,9 @@ export function WorkspaceModules(ctx: any) {
   const reasoningLabel = reasoningOptions.find((option) => option.id === modelConfig.reasoningEffort)?.label || "中";
   const modelLabel = isComposerAuto
     ? "Auto"
-    : composerModelOptions.find((option) => option.id.toLowerCase() === modelConfig.model.toLowerCase())?.label
-      || customModelEndpoints.find((item) => item.id.toLowerCase() === String(modelConfig.model || "").toLowerCase())?.label
-      || (composerModelOptions.length <= 1 && customModelEndpoints.length === 0 ? "无可用模型" : modelConfig.model);
+    : composerModelLabelById.get(safeComposerModelId.toLowerCase())
+      || customModelEndpoints.find((item) => item.id.toLowerCase() === safeComposerModelId.toLowerCase())?.label
+      || (composerModelOptions.length <= 1 && customModelEndpoints.length === 0 ? "无可用模型" : safeComposerModelId);
   const applyCustomModelEndpoint = (endpoint: { id: string; label: string; baseUrl: string; wireApi?: string }) => {
     setModelConfig((current: any) => ({
       ...current,
@@ -3366,6 +3674,12 @@ export function WorkspaceModules(ctx: any) {
     });
   };
   const selectOfficialComposerModel = (modelId: string) => {
+    if (isComposerHiddenModelId(modelId)) {
+      setErrorMessage(`「${modelId}」是专项能力模型，不能作为对话模型。请改选普通对话模型或 Auto。`);
+      setReasoningSubmenu(null);
+      setComposerMenu(null);
+      return;
+    }
     if (isCustomModelSelection(String(modelConfig.model || ""))) {
       void api?.selectCustomModelEndpoint?.({ id: "" }).catch(() => undefined);
     }
@@ -3446,19 +3760,58 @@ export function WorkspaceModules(ctx: any) {
   const compactModelLabel = isComposerAuto
     ? `Auto·${optimizeForLabel}`
     : modelLabel.replace(/^GPT-/i, "");
-  const openModelMenu = async () => {
-    setReasoningSubmenu(null);
+  useEffect(() => {
+    if (!isComposerHiddenModelId(modelConfig.model)) return;
+    const leaked = String(modelConfig.model || "").trim();
+    setModelConfig((current: any) => (
+      isComposerHiddenModelId(current?.model) ? { ...current, model: "auto" } : current
+    ));
+    setChatStatus(`已把专项模型「${leaked}」改回 Auto（生图/视频/音乐/ASR/OCR 不能当对话模型）。`);
+    if (api?.saveModelConfig) {
+      void api.saveModelConfig({ ...modelConfig, model: "auto" }).then((next: any) => {
+        if (next && typeof next === "object") {
+          setModelConfig((current: any) => mergeRefreshedModelConfig(current, next));
+        }
+      }).catch(() => undefined);
+    }
+  }, [modelConfig.model]);
+  const openModelMenu = () => {
     if (composerMenu === "reasoning") {
       setComposerMenu(null);
+      setReasoningSubmenu(null);
+      setReasoningMenuPosition(null);
       return;
     }
-    try {
-      const refreshed = await api.getModelConfig();
-      setModelConfig((current: any) => mergeRefreshedModelConfig(current, refreshed));
-      setComposerMenu("reasoning");
-    } catch (error) {
-      setErrorMessage(error instanceof Error ? error.message : String(error));
+    // Chip shows the model name — open the model list on first click (not only the
+    // reasoning tier). Never await getModelConfig on this path.
+    const catalogCount = Array.isArray(modelConfig.availableModels) ? modelConfig.availableModels.length : 0;
+    const modelRows = Math.max(1, catalogCount + customModelEndpoints.length + 1);
+    const estimatedHeight = Math.min(640, 200 + Math.min(modelRows, 12) * 28 + 48);
+    const anchor = reasoningPickerWrapRef.current?.getBoundingClientRect();
+    if (anchor) {
+      setReasoningMenuPosition(positionComposerPickerMenu(anchor, {
+        preferBelow: activeFeature === "new-chat" && isComposingNewThread,
+        estimatedHeight,
+        menuWidth: 214,
+        viewportWidth: typeof window !== "undefined" ? window.innerWidth : 1280,
+        viewportHeight: typeof window !== "undefined" ? window.innerHeight : 720
+      }));
     }
+    setComposerMenu("reasoning");
+    setReasoningSubmenu("model");
+    const MODEL_CATALOG_REFRESH_TTL_MS = 60_000;
+    const now = Date.now();
+    if (now - modelCatalogRefreshAtRef.current < MODEL_CATALOG_REFRESH_TTL_MS) return;
+    const refresh = api?.getModelConfig?.();
+    if (!refresh) return;
+    void refresh
+      .then((refreshed: any) => {
+        modelCatalogRefreshAtRef.current = Date.now();
+        startTransition(() => {
+          setModelConfig((current: any) => mergeRefreshedModelConfig(current, refreshed));
+        });
+      })
+      .catch(() => undefined);
   };
   const contextMeter = estimateContextMeter({
     modelConfig,
@@ -4449,28 +4802,47 @@ export function WorkspaceModules(ctx: any) {
     }
     try {
       const approvalId = decidedApprovalId === "pending" ? "" : decidedApprovalId;
-      const nextSnapshot = await api.respondApproval({
+      const nextSnapshotRaw = await api.respondApproval({
         approved,
         ...(composerPermission === "full" ? { permissionMode: "full" as const } : {}),
         ...(requestId ? { requestId } : {}),
         ...(approvalId ? { approvalId } : {})
       });
+      const returnedApprovalId = String(nextSnapshotRaw?.approval?.id || "").trim();
+      const retainSettledGuard = shouldRetainSettledApprovalGuard({
+        settledApprovalId: decidedApprovalId,
+        returnedApprovalId
+      });
+      // Field bug: clearing settledApprovalId when the same id was replayed put the
+      //「等待批准」card / sidebar badge /「处理中」busy state back after 批准并继续.
+      if (!retainSettledGuard) {
+        setSettledApprovalId("");
+      }
+      const nextSnapshot = retainSettledGuard
+        ? stripSettledApprovalFromSnapshot(nextSnapshotRaw, decidedApprovalId, {
+          forceClearApproval: !returnedApprovalId || returnedApprovalId === decidedApprovalId
+        })
+        : nextSnapshotRaw;
       if (selectedThread?.id && typeof syncSnapshot === "function") {
         syncSnapshot(nextSnapshot, selectedThread.id);
       } else {
         setSnapshot(nextSnapshot);
       }
-      const returnedApprovalId = nextSnapshot?.approval?.id || "";
-      if (returnedApprovalId && returnedApprovalId === decidedApprovalId) {
-        setSettledApprovalId("");
-      } else if (returnedApprovalId && returnedApprovalId !== decidedApprovalId) {
-        setSettledApprovalId("");
-      }
       if (typeof settleApprovalRequest === "function") {
         settleApprovalRequest(requestId, selectedThread?.id || "", nextSnapshot);
       }
       const nextCatalog = normalizeWorkspaceCatalog(await api.listWorkspaces());
-      setWorkspaceCatalog(nextCatalog);
+      // listWorkspaces can reintroduce sticky awaiting-approval before metadata settles.
+      setWorkspaceCatalog(
+        retainSettledGuard && selectedWorkspace?.id && selectedThread?.id
+          ? markThreadApprovalSettlingInCatalog(
+            nextCatalog,
+            selectedWorkspace.id,
+            selectedThread.id,
+            approved
+          )
+          : nextCatalog
+      );
       if (selectedWorkspace?.id && selectedThread?.id) {
         setIsComposingNewThread(false);
         // Avoid setSelectedThreadId(same id): that re-activates and used to hard-replace
@@ -4480,15 +4852,27 @@ export function WorkspaceModules(ctx: any) {
         // Approval persistence and task cleanup happen in the main process before
         // respondApproval resolves. Re-activate the thread so stale
         // `awaiting-approval` metadata cannot overwrite the canonical snapshot.
-        const settledSnapshot = await api.activateWorkspaceThread({
+        const settledSnapshotRaw = await api.activateWorkspaceThread({
           workspaceId: selectedWorkspace.id,
           threadId: selectedThread.id
         });
+        const settledSnapshot = retainSettledGuard
+          ? stripSettledApprovalFromSnapshot(settledSnapshotRaw, decidedApprovalId, {
+            forceClearApproval: true
+          })
+          : settledSnapshotRaw;
         if (typeof syncSnapshot === "function") syncSnapshot(settledSnapshot, selectedThread.id);
         // activateWorkspaceThread can return a snapshot whose session.status is still
         // dirty; settle again from the authoritative post-activate snapshot.
         if (typeof settleApprovalRequest === "function") {
           settleApprovalRequest(requestId, selectedThread.id, settledSnapshot);
+        }
+        if (!settledSnapshot?.approval) {
+          setWorkspaceCatalog((current: any) => clearStaleThreadApprovalInCatalog(
+            current,
+            selectedWorkspace.id,
+            selectedThread.id
+          ));
         }
       }
     } catch (error) {
@@ -4644,6 +5028,33 @@ export function WorkspaceModules(ctx: any) {
   }, [composerMenu]);
 
   useEffect(() => {
+    if (!automationMenuId && !skillMenuId) return;
+    const closeOnOutsidePointer = (event: PointerEvent) => {
+      const target = event.target;
+      if (!(target instanceof Element)) {
+        setAutomationMenuId("");
+        setSkillMenuId("");
+        return;
+      }
+      if (automationMenuId && target.closest(".task-menu")) return;
+      if (skillMenuId && target.closest(".skill-actions")) return;
+      setAutomationMenuId("");
+      setSkillMenuId("");
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setAutomationMenuId("");
+      setSkillMenuId("");
+    };
+    document.addEventListener("pointerdown", closeOnOutsidePointer, true);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsidePointer, true);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [automationMenuId, skillMenuId]);
+
+  useEffect(() => {
     if (composerMenu !== "reasoning") {
       setReasoningMenuPosition(null);
       return;
@@ -4661,13 +5072,26 @@ export function WorkspaceModules(ctx: any) {
           + (reasoningSubmenu === "model" ? 48 : 0)
           + (customModelFormOpen ? 230 : 0)
       );
-      setReasoningMenuPosition(positionComposerPickerMenu(anchor, {
+      const next = positionComposerPickerMenu(anchor, {
         preferBelow: isNewChatMode,
         estimatedHeight,
         menuWidth: customModelFormOpen ? 280 : 214,
         viewportWidth: window.innerWidth,
         viewportHeight: window.innerHeight
-      }));
+      });
+      setReasoningMenuPosition((current) => {
+        if (
+          current
+          && current.left === next.left
+          && current.top === next.top
+          && current.width === next.width
+          && current.maxHeight === next.maxHeight
+          && current.placement === next.placement
+        ) {
+          return current;
+        }
+        return next;
+      });
     };
     syncPosition();
     window.addEventListener("resize", syncPosition);
@@ -4704,7 +5128,6 @@ function startNewChat() {
     setChatUsesProject?.(false);
     setIsComposingNewThread(true);
     setSelectedThreadId("");
-    setQuestion("");
     setSelectedComposerSkill(null);
     setComposerSkillContext("");
     setSelectedComposerTools([]);
@@ -4791,6 +5214,7 @@ function renderSidebarModule() {
               <button
                 className="brain-workspace-trigger"
                 type="button"
+                data-tour="scene-switcher"
                 aria-haspopup="menu"
                 aria-expanded={brainWorkspaceMenuOpen}
                 onClick={() => setBrainWorkspaceMenuOpen((current) => !current)}
@@ -4915,8 +5339,13 @@ function renderSidebarModule() {
                   type="button"
                   onClick={() => {
                     setShowAddWorkspacePanel(false);
-                    setBlankProjectName("New project");
-                    setBlankProjectDialogOpen(true);
+                    void (async () => {
+                      const directory = await ensureProjectDirectory();
+                      if (!directory) return;
+                      setBlankProjectDirectory(directory);
+                      setBlankProjectName("New project");
+                      setBlankProjectDialogOpen(true);
+                    })();
                   }}
                 >
                   <SidebarIcon name="folder-plus" />
@@ -4987,6 +5416,19 @@ function renderSidebarModule() {
                           <span>保持简短且易识别</span>
                         </div>
                         <button type="button" aria-label="关闭" onClick={() => setBlankProjectDialogOpen(false)}>×</button>
+                      </div>
+                      <div className="project-name-dialog-directory">
+                        <span>项目目录</span>
+                        <strong title={blankProjectDirectory}>{blankProjectDirectory}</strong>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            void (async () => {
+                              const directory = await chooseProjectDirectory(blankProjectDirectory);
+                              if (directory) setBlankProjectDirectory(directory);
+                            })();
+                          }}
+                        >更改</button>
                       </div>
                       <input
                         autoFocus
@@ -5111,7 +5553,6 @@ function renderSidebarModule() {
                               setNewThreadScope("project");
                               setChatUsesProject?.(true);
                               setIsComposingNewThread(true);
-                              clearComposerDraftOnProjectSelect();
                             }}
                           >
                             <SidebarIcon name="edit" />
@@ -5536,16 +5977,121 @@ function renderSidebarModule() {
             </div>
           ) : null}
           <div className="sidebar-account-card">
-            <div className="sidebar-account-avatar">
-              {String(displayUserAvatar).startsWith("data:image/")
-                ? <img src={displayUserAvatar} alt="账户头像" />
-                : displayUserAvatar}
+            <div className="sidebar-account-avatar-wrap" ref={identityAvatarWrapRef}>
+              <button
+                type="button"
+                className="sidebar-account-avatar"
+                title={identityGenderChosen ? "双击上传新头像" : "选择性别头像"}
+                aria-label={identityGenderChosen ? "双击上传新头像" : "选择性别头像"}
+                aria-expanded={showAvatarPicker}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (identityGenderChosen) return;
+                  setShowAvatarPicker((current) => !current);
+                }}
+                onDoubleClick={(event) => {
+                  event.stopPropagation();
+                  if (!identityGenderChosen) return;
+                  setShowAvatarPicker(false);
+                  identityAvatarInputRef.current?.click();
+                }}
+              >
+                {identityAvatarSrc
+                  ? <img src={identityAvatarSrc} alt="账户头像" />
+                  : null}
+              </button>
+              <div className="sidebar-account-badges" aria-label="套餐和成就">
+                {displayUserBadges.map((badge: any) => (
+                  <SidebarIdentityBadge
+                    key={`${badge.kind}-${badge.id}-${badge.label}`}
+                    badge={badge}
+                  />
+                ))}
+              </div>
+              {showAvatarPicker ? (
+                <div className="sidebar-avatar-picker" role="dialog" aria-label="选择头像">
+                  <div className="sidebar-avatar-picker-row">
+                    {IDENTITY_AVATAR_PRESET_OPTIONS.map((option) => (
+                      <button
+                        key={option.id}
+                        type="button"
+                        className={`sidebar-avatar-preset${identityAvatarValue === option.id ? " selected" : ""}`}
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setShowAvatarPicker(false);
+                          if (identityAvatarValue !== option.id) void persistAccountIdentity({ avatar: option.id });
+                        }}
+                      >
+                        <img src={option.src} alt="" />
+                        <span>{option.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="sidebar-avatar-upload"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setShowAvatarPicker(false);
+                      identityAvatarInputRef.current?.click();
+                    }}
+                  >
+                    上传图片
+                  </button>
+                </div>
+              ) : null}
             </div>
             <div className="sidebar-account-meta">
-              <strong>{displayUserName}</strong>
-              <span>{displayUserPlan}</span>
+              <strong title={displayUserName}>{displayUserName}</strong>
+              <div className="sidebar-account-identity">
+                {editingNickname ? (
+                  <input
+                    className="sidebar-account-nickname-input"
+                    value={nicknameDraft}
+                    maxLength={24}
+                    autoFocus
+                    aria-label="网名"
+                    onChange={(event) => setNicknameDraft(event.target.value)}
+                    onClick={(event) => event.stopPropagation()}
+                    onBlur={() => {
+                      setEditingNickname(false);
+                      const next = nicknameDraft.trim();
+                      if (next !== displayUserNickname) void persistAccountIdentity({ nickname: next });
+                    }}
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") event.currentTarget.blur();
+                      if (event.key === "Escape") setEditingNickname(false);
+                    }}
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    className={`sidebar-account-nickname${displayUserNickname ? "" : " placeholder"}`}
+                    title="双击修改网名"
+                    aria-label={displayUserNickname ? "网名，双击修改" : "网名，双击设置"}
+                    onDoubleClick={(event) => {
+                      event.stopPropagation();
+                      setNicknameDraft(displayUserNickname);
+                      setEditingNickname(true);
+                    }}
+                  >
+                    {displayUserNickname || "设置网名"}
+                  </button>
+                )}
+              </div>
               <em>切换到设置中心</em>
             </div>
+            <input
+              ref={identityAvatarInputRef}
+              className="sidebar-account-avatar-input"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              aria-label="选择头像"
+              onChange={(event) => {
+                saveIdentityAvatar(event.target.files?.[0]);
+                event.currentTarget.value = "";
+              }}
+            />
             <div className="sidebar-account-actions">
               {appUpdateStatus?.available ? (
                 <button
@@ -5571,6 +6117,25 @@ function renderSidebarModule() {
                   <i className="sidebar-account-update-badge" aria-hidden="true" />
                 </button>
               ) : null}
+              <button
+                className={`sidebar-account-pet${desktopPetEnabled ? " on" : ""}${identityPetGender === "female" ? " female" : ""}`}
+                type="button"
+                title={desktopPetEnabled ? "关闭宠物" : "打开宠物"}
+                aria-label={desktopPetEnabled ? "关闭宠物" : "打开宠物"}
+                aria-pressed={desktopPetEnabled}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  persistDesktopPetEnabled(!desktopPetEnabled);
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <ellipse cx="12" cy="16.2" rx="5.1" ry="4.1" fill="currentColor" />
+                  <circle cx="6.6" cy="10.4" r="2.05" fill="currentColor" />
+                  <circle cx="10.1" cy="7.5" r="2.05" fill="currentColor" />
+                  <circle cx="13.9" cy="7.5" r="2.05" fill="currentColor" />
+                  <circle cx="17.4" cy="10.4" r="2.05" fill="currentColor" />
+                </svg>
+              </button>
               <button
                 className={`sidebar-account-settings${appUpdateStatus?.available ? " has-update" : ""}`}
                 type="button"
@@ -5672,11 +6237,13 @@ function renderSidebarModule() {
     const keepComposer = Boolean(draft?.keepComposer);
     const text = readComposerQuestion(draft);
     const withRefs = keepComposer ? text : injectConversationRefsIntoQuestion(text, composerConversationRefs);
+    const rawSkill = keepComposer ? null : (draft?.skill ?? selectedComposerSkill);
+    const safeSkill = rawSkill && !isComposerHiddenSkillName(rawSkill.name) ? rawSkill : null;
     return {
       question: withRefs,
       images: draft?.images ?? (keepComposer ? [] : composerImages),
       tools: keepComposer ? [] : (draft?.tools ?? selectedComposerTools),
-      skill: keepComposer ? null : (draft?.skill ?? selectedComposerSkill),
+      skill: safeSkill,
       skillContext: keepComposer ? "" : (draft?.skillContext ?? composerSkillContext),
       modes: keepComposer ? [] : (draft?.modes ?? composerModes),
       conversationRefs: keepComposer ? [] : composerConversationRefs,
@@ -5685,10 +6252,17 @@ function renderSidebarModule() {
   }
 
   const handleComposerDraftChange = (value: string) => {
+    const key = composerDraftKeyRef.current;
+    if (key) composerDraftCacheRef.current[key] = value;
+    syncComposerAutoHeight(value);
     if (composerLayoutDraftTimerRef.current) window.clearTimeout(composerLayoutDraftTimerRef.current);
     composerLayoutDraftTimerRef.current = window.setTimeout(() => {
       setComposerLayoutDraft(value);
     }, 120);
+    if (composerDraftPersistTimerRef.current) window.clearTimeout(composerDraftPersistTimerRef.current);
+    composerDraftPersistTimerRef.current = window.setTimeout(() => {
+      persistComposerDraftBucket(key, value);
+    }, 350);
   };
 
   const composerMentionCandidates = (() => {
@@ -5901,10 +6475,14 @@ function renderSidebarModule() {
       const history = [...brainMessages, userMessage];
       setBrainMessages(history);
       setBrainDraft("");
+      composerTextareaRef.current?.setValue("");
       setQuestion("");
+      if (questionRef) questionRef.current = "";
+      setComposerLayoutDraft("");
       setComposerConversationRefs([]);
       setComposerMentionQuery(null);
       setComposerImages([]);
+      persistComposerDraftBucket(composerDraftKeyRef.current, "");
       await window.newbrain.saveBrainDraft?.({
         projectId: selectedBrainProjectId,
         conversationId: selectedBrainConversationId,
@@ -6022,6 +6600,7 @@ function renderSidebarModule() {
   function clearComposerAfterSend() {
     // askModel is often called with a draft override from this path, which skips
     // its own !draftOverride clear. Always drop sent text + attachment chips here.
+    composerTextareaManualFloorRef.current = 0;
     composerTextareaRef.current?.setValue("");
     setQuestion("");
     if (questionRef) questionRef.current = "";
@@ -6029,6 +6608,19 @@ function renderSidebarModule() {
     setComposerImages([]);
     setComposerConversationRefs([]);
     setComposerMentionQuery(null);
+    if (composerDraftPersistTimerRef.current) {
+      window.clearTimeout(composerDraftPersistTimerRef.current);
+      composerDraftPersistTimerRef.current = null;
+    }
+    persistComposerDraftBucket(composerDraftKeyRef.current, "");
+    if (composerDraftBucketKey.startsWith("brain-conversation:") && window.newbrain?.saveBrainDraft && selectedBrainConversationId) {
+      void window.newbrain.saveBrainDraft({
+        projectId: selectedBrainProjectId,
+        conversationId: selectedBrainConversationId,
+        content: ""
+      }).catch(() => undefined);
+    }
+    syncComposerAutoHeight("");
   }
 
   async function materializeCreatorFromChat(rawText: string, creatorLabel: string) {
@@ -6053,6 +6645,8 @@ function renderSidebarModule() {
             force: true
           });
         }
+        // Codex: leave workspace/thread empty so main allocates a dedicated chat
+        // thread. Never inherit selectedThread — that dumps runs into unrelated chats.
         const item = {
           title: parsed.title || "新自动化任务",
           trigger: parsed.trigger || text,
@@ -6063,8 +6657,8 @@ function renderSidebarModule() {
           rrule: parsed.rrule || "",
           action: parsed.action === "thread_follow_up" ? "workspace_scan" : parsed.action,
           status: "scheduled",
-          workspaceId: selectedWorkspace?.id || "",
-          threadId: selectedThread?.id || "",
+          workspaceId: "",
+          threadId: "",
           model: modelConfig?.model || "",
           reasoning: modelConfig?.reasoningEffort || "low",
           runtime: "worktree",
@@ -6075,7 +6669,16 @@ function renderSidebarModule() {
           item
         });
         setFeatureConfig(nextConfig);
-        if (typeof setChatStatus === "function") setChatStatus(`已创建自动化「${parsed.title || "新自动化任务"}」，并继续在对话中确认细节`);
+        if (typeof api.listWorkspaces === "function") {
+          try {
+            setWorkspaceCatalog(normalizeWorkspaceCatalog(await api.listWorkspaces()));
+          } catch {
+            // Catalog refresh is best-effort; the automation is already bound.
+          }
+        }
+        if (typeof setChatStatus === "function") {
+          setChatStatus(`已创建自动化「${parsed.title || "新自动化任务"}」，并绑定专用对话；定时执行不会写入其他线程`);
+        }
         return parsed;
       }
       if (creatorLabel === "Skill Creator") {
@@ -6127,6 +6730,17 @@ function renderSidebarModule() {
       || sidebarRow.startsWith("project-thread:");
     // An open INTERNAL_CHAT thread keeps receiving follow-ups in place; it is
     // not scene-bound, so the project routing below must not claim it.
+    const dispatchComposerSend = (invoke: () => unknown) => {
+      try {
+        const pending = invoke();
+        if (shouldClearComposerDraftAfterSend({ keepComposer: outbound.keepComposer, sendAccepted: true })) {
+          clearComposerAfterSend();
+        }
+        void Promise.resolve(pending);
+      } catch {
+        // Keep the bucket when send is rejected before enqueue.
+      }
+    };
     if (
       !inProjectConversationContext
       && !isComposingNewThread
@@ -6134,8 +6748,7 @@ function renderSidebarModule() {
       && selectedThread?.id
     ) {
       setErrorMessage("");
-      void askModel(outbound);
-      if (!outbound.keepComposer) clearComposerAfterSend();
+      dispatchComposerSend(() => askModel(outbound));
       return;
     }
     // Match NewBrain: sidebar "新对话 / 聊天 +" stays on INTERNAL_CHAT and must
@@ -6146,8 +6759,7 @@ function renderSidebarModule() {
       && (sidebarRow === "feature:new-chat" || isComposingNewThread);
     if (wantsStandaloneChat) {
       setErrorMessage("");
-      void askModel({ ...outbound, forceStandaloneChat: true, brainWorkspaceKey: selectedBrainWorkspaceKey });
-      if (!outbound.keepComposer) clearComposerAfterSend();
+      dispatchComposerSend(() => askModel({ ...outbound, forceStandaloneChat: true, brainWorkspaceKey: selectedBrainWorkspaceKey }));
       return;
     }
     const executionBrainProject = resolveBrainProjectForWorkspace(brainProjects, selectedWorkspace?.id)
@@ -6167,8 +6779,7 @@ function renderSidebarModule() {
       setNewThreadScope("chat");
       setErrorMessage("");
       setChatStatus("当前场景暂无项目，已使用独立聊天发送。");
-      void askModel({ ...outbound, forceStandaloneChat: true, brainWorkspaceKey: selectedBrainWorkspaceKey });
-      if (!outbound.keepComposer) clearComposerAfterSend();
+      dispatchComposerSend(() => askModel({ ...outbound, forceStandaloneChat: true, brainWorkspaceKey: selectedBrainWorkspaceKey }));
       return;
     }
     if (sceneWorkspace.id !== selectedWorkspace?.id) {
@@ -6192,8 +6803,7 @@ function renderSidebarModule() {
       setNewThreadScope("project");
       setChatUsesProject?.(true);
     }
-    void askModel(inProjectConversationContext ? { ...outbound, forceProjectThread: true } : outbound);
-    if (!outbound.keepComposer) clearComposerAfterSend();
+    dispatchComposerSend(() => askModel(inProjectConversationContext ? { ...outbound, forceProjectThread: true } : outbound));
   }
 
   /** Video pipeline prompt fields → normal BRAIN composer / Auto / tools (not raw Kokoro). */
@@ -6228,7 +6838,6 @@ function renderSidebarModule() {
               setActiveFeature("new-chat");
               setNewThreadScope("chat");
               setIsComposingNewThread(true);
-              setQuestion("");
             }}>新建对话</button>
             <button type="button" onClick={() => setProjectsCollapsed(false)}>项目管理</button>
             {selectedThread && selectedWorkspace ? <>
@@ -6278,6 +6887,10 @@ function renderSidebarModule() {
     const capabilityTabs = brainWorkspaceCapabilityTabs[selectedBrainWorkspaceKey] || [];
     const showCapability = (tabKey: string) => {
       setBrainResourcePlacement((current) => current === "hidden" ? "side" : current);
+      if (tabKey === "terminal") {
+        setBottomTerminalOpen((open) => !open);
+        return;
+      }
       setBrainSceneTab(tabKey);
       if (tabKey === "files") {
         setBrainResourceTab("files");
@@ -6424,11 +7037,14 @@ function renderSidebarModule() {
         return renderPendingCapability(capabilityTabs.find((item) => item.key === brainSceneTab)?.label || "数据与决策");
       }
       if (selectedBrainWorkspaceKey === "software") {
+        if (brainSceneTab === "preview" || brainSceneTab === "terminal") {
+          return <BrowserPagePreviewPanel defaultUrl={String(desktopPreferences?.browser?.previewUrl || "")} />;
+        }
         if (brainSceneTab === "flow") return <FlowWorkspace projectId={selectedBrainProject?.id} />;
-        if (["terminal", "code", "test", "deploy", "files"].includes(brainSceneTab)) {
+        if (["code", "test", "deploy", "files"].includes(brainSceneTab)) {
           return <SoftwareWorkspace
             projectId={selectedBrainProject?.id}
-            activeView={brainSceneTab as "terminal" | "code" | "test" | "deploy" | "files"}
+            activeView={brainSceneTab as "code" | "test" | "deploy" | "files"}
             files={brainFiles}
             onOpenFiles={() => setBrainResourceTab("files")}
           />;
@@ -6436,29 +7052,16 @@ function renderSidebarModule() {
         return renderPendingCapability(capabilityTabs.find((item) => item.key === brainSceneTab)?.label || "软件与自动化");
       }
       if (selectedBrainWorkspaceKey === "document") {
-        if (brainSceneTab === "preview") {
-          return <DocumentWorkspace
-            activeView="review"
-            files={brainFiles}
-            activeFileId={activeBrainDocumentFileId}
-            availableAnchors={brainDocumentAnchors}
-            annotations={brainAnnotations}
-            changeSets={brainChangeSets}
-            preview={brainChangeSetPreview}
-            busy={documentAnnotationBusy}
-            annotationActive={documentAnnotationActive}
-            onOpenFiles={() => setBrainResourceTab("files")}
-            onSelectFile={selectBrainDocumentFile}
-            onSelectAnchor={() => { activateDocumentMarkingInPreview(); }}
-            onToggleAnnotation={toggleDocumentMarking}
-            onPreviewChangeSet={(changeSet) => void previewDocumentChangeSet(changeSet)}
-            onReviewChangeSet={(changeSet, status) => void reviewDocumentChangeSet(changeSet, status)}
-            onExportChangeSet={(changeSet) => void exportDocumentChangeSet(changeSet)}
-          />;
-        }
-        const documentView = brainSceneTab === "files" ? "project" : "review";
+        const documentView = brainSceneTab === "files"
+          ? "project"
+          : brainSceneTab === "slides"
+            ? "slides"
+            : brainSceneTab === "preview"
+              ? "body"
+              : "review";
         return <DocumentWorkspace
-          activeView={documentView as "project" | "review"}
+          activeView={documentView as "project" | "slides" | "body" | "review"}
+          projectId={selectedBrainProjectId}
           files={brainFiles}
           activeFileId={activeBrainDocumentFileId}
           availableAnchors={brainDocumentAnchors}
@@ -6474,12 +7077,14 @@ function renderSidebarModule() {
           onPreviewChangeSet={(changeSet) => void previewDocumentChangeSet(changeSet)}
           onReviewChangeSet={(changeSet, status) => void reviewDocumentChangeSet(changeSet, status)}
           onExportChangeSet={(changeSet) => void exportDocumentChangeSet(changeSet)}
+          onCanvasStatus={(message) => setChatStatus(message)}
+          onOpenCanvasFile={(path) => void openLocalFilePreview(path, { workspaceId: selectedWorkspace?.id })}
         />;
       }
       return renderPendingCapability(capabilityTabs.find((item) => item.key === brainSceneTab)?.label || "工作台");
     };
     return (
-      <aside className={`brain-resource-panel${isCenter ? " center" : ""}`} ref={isCenter ? undefined : attachBrainResourcePanel} data-placement={placement} data-workspace={selectedBrainWorkspaceKey}>
+      <aside className={`brain-resource-panel${isCenter ? " center" : ""}`} ref={isCenter ? undefined : attachBrainResourcePanel} data-tour="scene-tools" data-placement={placement} data-workspace={selectedBrainWorkspaceKey}>
         {isCenter ? null : (
           <button
             type="button"
@@ -6532,7 +7137,7 @@ function renderSidebarModule() {
           brainResourceTab === "scene" ? (
             <nav className="brain-resource-scene-nav" aria-label="当前工作台功能">
               {capabilityTabs.map((tab) => (
-                <button key={tab.key} type="button" className={brainSceneTab === tab.key ? "active" : ""} onClick={() => showCapability(tab.key)}>{tab.label}</button>
+                <button key={tab.key} type="button" className={tab.key === "terminal" ? (bottomTerminalOpen ? "active" : "") : brainSceneTab === tab.key ? "active" : ""} onClick={() => showCapability(tab.key)}>{tab.label}</button>
               ))}
             </nav>
           ) : (
@@ -6599,96 +7204,6 @@ function renderChatModule() {
               <h1>{newChatTitle}</h1>
               <div className="new-chat-composer-shell">
               <div className="new-chat-composer-slot" ref={setNewChatComposerHost} />
-              <div className={`new-chat-project-row ${newThreadScope === "chat" ? "chat-scope" : "project-scope"}`} ref={newChatProjectRowRef}>
-                <div className="new-chat-project-picker">
-                  <button type="button" aria-expanded={newChatProjectMenu === "workspace"} onClick={() => openNewChatProjectMenu("workspace")}>
-                    <SidebarIcon name="folder" />
-                    <strong>{newThreadScope === "chat" && !chatUsesProject ? "Choose project" : selectedProjectWorkspace?.name ?? "Choose project"}</strong>
-                    <em><SidebarIcon name="chevron-down" /></em>
-                  </button>
-                  {newChatProjectMenu === "workspace" ? (
-                    <div className="new-chat-project-menu">
-                      {sceneVisibleWorkspaceCatalog.map((workspace: any) => (
-                        <button key={workspace.id} type="button" className={chatUsesProject && workspace.id === selectedWorkspace?.id ? "active" : ""} onClick={() => { setSelectedWorkspaceId(workspace.id); setChatUsesProject?.(true); setNewThreadScope(newThreadScope === "chat" ? "chat" : "project"); setNewChatProjectMenu(null); }}>
-                          <SidebarIcon name="folder" />
-                          <span>{workspace.name}</span>
-                          <em>{chatUsesProject && workspace.id === selectedWorkspace?.id ? "✓" : ""}</em>
-                        </button>
-                      ))}
-                      {newThreadScope === "chat" ? <div className="new-chat-project-menu-divider" /> : null}
-                      {newThreadScope === "chat" ? (
-                        <button type="button" className={!chatUsesProject ? "active" : ""} onClick={() => { setChatUsesProject?.(false); setNewThreadScope("chat"); setNewChatProjectMenu(null); }}>
-                          <span aria-hidden="true">×</span>
-                          <span>不使用项目</span>
-                          <em>{!chatUsesProject ? "✓" : ""}</em>
-                        </button>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-                <div className="new-chat-project-picker">
-                  <button type="button" aria-expanded={newChatProjectMenu === "local"} onClick={() => openNewChatProjectMenu("local")}>
-                    <SidebarIcon name="computer" />
-                    <strong>本地模式</strong>
-                    <em><SidebarIcon name="chevron-down" /></em>
-                  </button>
-                  {newChatProjectMenu === "local" ? (
-                    <div className="new-chat-project-menu local-menu">
-                      <span className="new-chat-project-menu-label">启动模式</span>
-                      <button type="button" className="active" onClick={() => setNewChatProjectMenu(null)}>
-                        <SidebarIcon name="computer" />
-                        <span>在本地处理</span>
-                        <em>✓</em>
-                      </button>
-                      <button type="button" onClick={() => { setNewChatProjectMenu(null); setBlankProjectDialogOpen(true); }}>
-                        <SidebarIcon name="git-worktree" />
-                        <span>新工作树</span>
-                        <em />
-                      </button>
-                      <div className="new-chat-project-menu-divider" />
-                      <button type="button" aria-expanded={localModeUsageOpen} onClick={() => setLocalModeUsageOpen((current) => !current)}>
-                        <SidebarIcon name="search" />
-                        <span>剩余用量</span>
-                        <em>›</em>
-                      </button>
-                      {localModeUsageOpen ? (
-                        <div className="local-usage-details">
-                          {dailyBalance ? (
-                            <div>
-                              <strong>每日额度</strong>
-                              <span>{dailyBalance.percent}%</span>
-                              <em>{dailyBalance.remaining} / {dailyBalance.quota}</em>
-                            </div>
-                          ) : (
-                            <div><strong>用量暂不可用</strong><span>--</span><em>请稍后重试</em></div>
-                          )}
-                        </div>
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-                <div className="new-chat-project-picker">
-                  {(workspaceHeaderStatus?.branch || newChatBranches.current) ? (
-                  <button type="button" aria-expanded={newChatProjectMenu === "branch"} onClick={() => openNewChatProjectMenu("branch")}>
-                    <SidebarIcon name="branch" />
-                    <strong>{workspaceHeaderStatus?.branch || newChatBranches.current}</strong>
-                    <em><SidebarIcon name="chevron-down" /></em>
-                  </button>
-                  ) : null}
-                  {newChatProjectMenu === "branch" ? (
-                    <div className="new-chat-project-menu branch-menu">
-                      <span className="new-chat-project-menu-label">{newChatBranches.current ? `当前分支：${newChatBranches.current}` : "当前分支：(detached HEAD)"}</span>
-                      {(newChatBranches.branches.length ? newChatBranches.branches : [workspaceHeaderStatus?.branch].filter(Boolean)).map((branch: string) => (
-                        <button key={branch} type="button" className={branch === (newChatBranches.current || workspaceHeaderStatus?.branch) ? "active" : ""} onClick={() => setNewChatProjectMenu(null)}>
-                          <SidebarIcon name="branch" />
-                          <span>{branch}</span>
-                          <em>{branch === (newChatBranches.current || workspaceHeaderStatus?.branch) ? "✓" : ""}</em>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </div>
-              </div>
               </div>
               <div className="new-chat-integrations" aria-label="连接常用应用">
                 <button type="button" onClick={openIntegrationSettings}>
@@ -6710,17 +7225,6 @@ function renderChatModule() {
             </div>
           ) : (
           <div className="conversation-history" ref={conversationHistoryRef}>
-            {goalExecution?.runtime?.selectedSkillNames?.length ? (
-              <div className="goal-skill-record" data-testid="goal-skill-record">
-                本轮使用 Skill：{goalExecution.runtime.selectedSkillNames.map((name: string) => composerSkillLabel(name)).join("、")}
-              </div>
-            ) : null}
-            {goalExecution?.goal?.status === "complete" && goalExecution?.plan?.length ? (
-              <section className="goal-context-card completed" aria-label="已完成的目标步骤" data-testid="goal-runtime-panel-complete">
-                <header className="goal-context-header"><div><strong>已完成的目标</strong><span>{goalExecution.goal.objective}</span></div><div className="goal-context-actions"><span>{goalExecution.plan.length}/{goalExecution.plan.length} 步</span></div></header>
-                <ol>{goalExecution.plan.map((step: any) => <li key={`completed-goal-${step.stepId}`} className={step.status}><span>✓</span><div><strong>{step.title}</strong><small>{step.result || step.description}</small></div></li>)}</ol>
-              </section>
-            ) : null}
             {conversationTurns.map((turn, index) => {
               const turnAssistantActivities = dedupeActivities(
                 persistedActivitiesByUserMessage.get(turn.user?.id || "") ?? []
@@ -6731,12 +7235,13 @@ function renderChatModule() {
               const isLiveTurn = isAskingModel && index === conversationTurns.length - 1;
               const earlierTurnTexts = conversationTurns.slice(0, index).map((item: any) => sanitizeVisibleModelContent(item.assistant?.content || ""));
               let pendingLiveAnswer = "";
+              const pageMark = parseBrowserPageMarkPrompt(turn.user?.content);
               return (
               <section className={`conversation-turn${isLiveTurn ? " current" : ""}`} key={turn.id}>
                 {turn.user ? (
                   <div className="request-row history-item">
                     <div className="request-stack">
-                      {turn.user.attachments?.length ? (
+                      {turn.user.attachments?.length && !pageMark ? (
                         <div className="request-attachments">
                           {turn.user.attachments.map((attachment) => {
                             const kind = getAttachmentKind(attachment);
@@ -6801,7 +7306,9 @@ function renderChatModule() {
                           </div>
                         </div>
                       ) : (
-                        <div className="request-bubble">{turn.user.content}</div>
+                        pageMark
+                          ? <PageMarkChatCard mark={pageMark} />
+                          : <div className="request-bubble">{turn.user.content}</div>
                       )}
                       {editingUserMessageId === turn.user.id ? null : (
                       <div className="request-actions" aria-label="问题操作">
@@ -6875,7 +7382,9 @@ function renderChatModule() {
                       <span>{isLiveTurn
                         ? `${effectiveApproval ? "等待批准" : approvalResponding ? "正在继续执行" : `正在思考`}${liveElapsedSeconds ? ` ${formatElapsed(liveElapsedSeconds)}` : ""}`
                         : `${turn.assistant.excludeFromModelContext
-                          ? "生成中断"
+                          ? (isModelGatewayTimeoutError(turn.assistant.content) || isModelGatewayTimeoutError(turn.assistant.reasoningSummary)
+                            ? "生成超时中断"
+                            : "生成中断")
                           : snapshot?.approval && index === conversationTurns.length - 1 ? "等待批准" : "已处理"} ${index === conversationTurns.length - 1 && lastAssistantElapsedSeconds ? formatElapsed(lastAssistantElapsedSeconds) : formatRelativeTimeLabel(turn.assistant?.createdAt || turn.user?.createdAt)}`}</span>
                       <span>›</span>
                     </div>
@@ -6928,9 +7437,9 @@ function renderChatModule() {
                             activeReasoningRequestId,
                             earlierTurnTexts
                           );
-                          const planningFallback = activeStreamContent.trim() && !liveAnswer
-                            ? activeStreamContent.trim()
-                            : "";
+                          // Never feed raw unsanitized stream (or the answer itself) into the
+                          // grey thinking panel — that stacks on the black answer and looks like 乱码.
+                          const planningFallback = "";
                           const liveThinking = buildLiveReasoningProcess(
                             activeReasoningSummary || turn.assistant.reasoningSummary || "",
                             dedupedAssistantActivities,
@@ -7130,9 +7639,7 @@ function renderChatModule() {
                           earlierTurnTexts
                         );
                         pendingLiveAnswer = liveAnswer;
-                        const planningFallback = activeStreamContent.trim() && !liveAnswer
-                          ? activeStreamContent.trim()
-                          : "";
+                        const planningFallback = "";
                         const liveThinking = buildLiveReasoningProcess(
                           activeReasoningSummary,
                           visibleAssistantActivities,
@@ -7550,25 +8057,22 @@ function renderChatModule() {
               </div>
             )
             : null}
-          {showJumpToLatest ? (
-            <button
-              type="button"
-              className="chat-jump-latest"
-              data-testid="chat-jump-latest"
-              onClick={() => {
-                stickToBottomRef.current = true;
-                setShowJumpToLatest(false);
-                scrollTaskToBottom("smooth");
-              }}
-            >
-              ↓ 回到底部
-            </button>
-          ) : null}
+          <ScrollToBottomButton
+            show={showJumpToLatest}
+            showWorkingDots={Boolean(isAskingModel || isGlobalModelBusy || brainMessageBusy)}
+            label="回到底部"
+            onClick={() => {
+              stickToBottomRef.current = true;
+              setShowJumpToLatest(false);
+              scrollTaskToBottom("smooth");
+            }}
+          />
           <div
             className={`composer-card${isGlobalModelBusy || brainMessageBusy ? " busy" : ""}${composerDragActive ? " drag-active" : ""}${composerTextareaHeight > COMPOSER_TEXTAREA_DEFAULT_HEIGHT || String(composerLayoutDraft || question || "").includes("\n") || String(composerLayoutDraft || question || "").length > 80 ? " composer-card--expanded" : ""}${composerTextareaHeight !== COMPOSER_TEXTAREA_DEFAULT_HEIGHT ? " composer-card--manual-height" : ""}`}
+            data-tour="composer"
             style={{
               ["--composer-textarea-height" as string]: `${composerTextareaHeight}px`,
-              ["--composer-textarea-max-height" as string]: `${COMPOSER_TEXTAREA_MAX_HEIGHT}px`
+              ["--composer-textarea-max-height" as string]: `${composerTextareaMaxHeight(window.innerHeight)}px`
             }}
             onDragEnter={(event) => {
               if (!Array.from(event.dataTransfer.types).includes("Files")) return;
@@ -7847,12 +8351,14 @@ function renderChatModule() {
             ) : null}
             <ComposerTextarea
               ref={composerTextareaRef}
-              resetKey={`${selectedThreadId || "none"}:${selectedBrainConversationId || "none"}:${isComposingNewThread ? "new" : "thread"}:${String(selectedSidebarRow || "").startsWith("project:") ? selectedSidebarRow : "composer"}`}
+              resetKey={composerDraftBucketKey}
               initialValue={question}
               readOnly={researchWritingSession.enabled && Boolean(researchWritingSession.requestText)}
               placeholder={
                 selectedComposerSkill?.name === RESEARCH_WRITING_SKILL
                   ? "描述您撰写或修改的文档，也可以上传材料..."
+                  : selectedBrainWorkspaceKey === "software"
+                    ? "说得清就直接打。对不准再去右侧预览点一下。"
                   : isBrainConversationSelection
                     ? `给 ${selectedBrainWorkspace?.displayName || "BRAIN"} 发消息`
                   : isNewChatMode
@@ -8033,13 +8539,25 @@ function renderChatModule() {
                       className={`composer-skill-button${selectedComposerSkill ? " active" : ""}`}
                       aria-expanded={composerMenu === "skill"}
                       aria-haspopup="menu"
-                      title={selectedComposerSkill ? `当前技能：${composerSkillLabel(selectedComposerSkill)}` : "选择技能"}
+                      title={
+                        selectedComposerSkill && !isComposerHiddenSkillName(selectedComposerSkill.name)
+                          ? `当前技能：${composerSkillLabel(selectedComposerSkill)}`
+                          : "选择技能"
+                      }
                       onClick={() => setComposerMenu((current) => current === "skill" ? null : "skill")}
                     >
                       {selectedBuiltinPlugin ? (
                         <BuiltinPluginIcon plugin={selectedBuiltinPlugin} />
-                      ) : <SidebarIcon name={composerSelectionIcon(selectedComposerSkill)} />}
-                      <span>{selectedComposerSkill ? composerSkillLabel(selectedComposerSkill) : "选择技能"}</span>
+                      ) : <SidebarIcon name={composerSelectionIcon(
+                        selectedComposerSkill && !isComposerHiddenSkillName(selectedComposerSkill.name)
+                          ? selectedComposerSkill
+                          : null
+                      )} />}
+                      <span>{
+                        selectedComposerSkill && !isComposerHiddenSkillName(selectedComposerSkill.name)
+                          ? composerSkillLabel(selectedComposerSkill)
+                          : "选择技能"
+                      }</span>
                       <SidebarIcon name="chevron-down" />
                     </button>
                     {composerMenu === "skill" ? (
@@ -8078,6 +8596,117 @@ function renderChatModule() {
                         ) : null}
                       </div>
                     ) : null}
+                  </div>
+                ) : null}
+                {isNewChatMode ? (
+                  <div
+                    className={`new-chat-project-inline ${newThreadScope === "chat" ? "chat-scope" : "project-scope"}`}
+                    ref={newChatProjectRowRef}
+                  >
+                    <div className="composer-picker-wrap new-chat-project-picker">
+                      <button
+                        type="button"
+                        className="composer-project-button"
+                        data-testid="composer-choose-project-button"
+                        aria-expanded={newChatProjectMenu === "workspace"}
+                        onClick={() => openNewChatProjectMenu("workspace")}
+                      >
+                        <SidebarIcon name="folder" />
+                        <span>{newThreadScope === "chat" && !chatUsesProject ? "Choose project" : selectedProjectWorkspace?.name ?? "Choose project"}</span>
+                        <SidebarIcon name="chevron-down" />
+                      </button>
+                      {newChatProjectMenu === "workspace" ? (
+                        <div className="composer-picker-menu new-chat-project-menu">
+                          {sceneVisibleWorkspaceCatalog.map((workspace: any) => (
+                            <button key={workspace.id} type="button" className={chatUsesProject && workspace.id === selectedWorkspace?.id ? "active" : ""} onClick={() => { setSelectedWorkspaceId(workspace.id); setChatUsesProject?.(true); setNewThreadScope(newThreadScope === "chat" ? "chat" : "project"); setNewChatProjectMenu(null); }}>
+                              <SidebarIcon name="folder" />
+                              <span>{workspace.name}</span>
+                              <em>{chatUsesProject && workspace.id === selectedWorkspace?.id ? "✓" : ""}</em>
+                            </button>
+                          ))}
+                          {newThreadScope === "chat" ? <div className="new-chat-project-menu-divider" /> : null}
+                          {newThreadScope === "chat" ? (
+                            <button type="button" className={!chatUsesProject ? "active" : ""} onClick={() => { setChatUsesProject?.(false); setNewThreadScope("chat"); setNewChatProjectMenu(null); }}>
+                              <span aria-hidden="true">×</span>
+                              <span>不使用项目</span>
+                              <em>{!chatUsesProject ? "✓" : ""}</em>
+                            </button>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="composer-picker-wrap new-chat-project-picker">
+                      <button
+                        type="button"
+                        className="composer-project-button"
+                        aria-expanded={newChatProjectMenu === "local"}
+                        onClick={() => openNewChatProjectMenu("local")}
+                      >
+                        <SidebarIcon name="computer" />
+                        <span>本地模式</span>
+                        <SidebarIcon name="chevron-down" />
+                      </button>
+                      {newChatProjectMenu === "local" ? (
+                        <div className="composer-picker-menu new-chat-project-menu local-menu">
+                          <span className="new-chat-project-menu-label">启动模式</span>
+                          <button type="button" className="active" onClick={() => setNewChatProjectMenu(null)}>
+                            <SidebarIcon name="computer" />
+                            <span>在本地处理</span>
+                            <em>✓</em>
+                          </button>
+                          <button type="button" onClick={() => { setNewChatProjectMenu(null); setBlankProjectDialogOpen(true); }}>
+                            <SidebarIcon name="git-worktree" />
+                            <span>新工作树</span>
+                            <em />
+                          </button>
+                          <div className="new-chat-project-menu-divider" />
+                          <button type="button" aria-expanded={localModeUsageOpen} onClick={() => setLocalModeUsageOpen((current) => !current)}>
+                            <SidebarIcon name="search" />
+                            <span>剩余用量</span>
+                            <em>›</em>
+                          </button>
+                          {localModeUsageOpen ? (
+                            <div className="local-usage-details">
+                              {dailyBalance ? (
+                                <div>
+                                  <strong>每日额度</strong>
+                                  <span>{dailyBalance.percent}%</span>
+                                  <em>{dailyBalance.remaining} / {dailyBalance.quota}</em>
+                                </div>
+                              ) : (
+                                <div><strong>用量暂不可用</strong><span>--</span><em>请稍后重试</em></div>
+                              )}
+                            </div>
+                          ) : null}
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="composer-picker-wrap new-chat-project-picker">
+                      {(workspaceHeaderStatus?.branch || newChatBranches.current) ? (
+                        <button
+                          type="button"
+                          className="composer-project-button"
+                          aria-expanded={newChatProjectMenu === "branch"}
+                          onClick={() => openNewChatProjectMenu("branch")}
+                        >
+                          <SidebarIcon name="branch" />
+                          <span>{workspaceHeaderStatus?.branch || newChatBranches.current}</span>
+                          <SidebarIcon name="chevron-down" />
+                        </button>
+                      ) : null}
+                      {newChatProjectMenu === "branch" ? (
+                        <div className="composer-picker-menu new-chat-project-menu branch-menu">
+                          <span className="new-chat-project-menu-label">{newChatBranches.current ? `当前分支：${newChatBranches.current}` : "当前分支：(detached HEAD)"}</span>
+                          {(newChatBranches.branches.length ? newChatBranches.branches : [workspaceHeaderStatus?.branch].filter(Boolean)).map((branch: string) => (
+                            <button key={branch} type="button" className={branch === (newChatBranches.current || workspaceHeaderStatus?.branch) ? "active" : ""} onClick={() => setNewChatProjectMenu(null)}>
+                              <SidebarIcon name="branch" />
+                              <span>{branch}</span>
+                              <em>{branch === (newChatBranches.current || workspaceHeaderStatus?.branch) ? "✓" : ""}</em>
+                            </button>
+                          ))}
+                        </div>
+                      ) : null}
+                    </div>
                   </div>
                 ) : null}
                 <div className="composer-picker-wrap">
@@ -8144,7 +8773,7 @@ function renderChatModule() {
                           <span className="composer-menu-label">模型</span>
                           {composerModelOptions.map((option, index) => (
                             <button key={`${option.id}-${index}`} type="button" onClick={() => selectOfficialComposerModel(option.id)}>
-                              <strong>{option.label}</strong><span>{modelConfig.model.toLowerCase() === option.id.toLowerCase() ? "✓" : ""}</span>
+                              <strong>{option.label}</strong><span>{safeComposerModelId.toLowerCase() === option.id.toLowerCase() ? "✓" : ""}</span>
                             </button>
                           ))}
                           {renderCustomModelMenu(true)}
@@ -8255,48 +8884,6 @@ function renderChatModule() {
               </div>
               <span className="spacer" />
               <span>{modelConfig.provider}</span>
-              <div className="composer-picker-wrap">
-                <button type="button" onClick={() => void openModelMenu()}>
-                  {compactModelLabel} {reasoningLabel}<SidebarIcon name="chevron-down" />
-                </button>
-                {composerMenu === "reasoning" ? (
-                  <div className="composer-picker-menu composer-reasoning-menu">
-                    {reasoningOptions.map((option) => (
-                      <button key={`legacy-reasoning-${option.id}`} type="button" onClick={() => { setModelConfig((current: any) => ({ ...current, reasoningEffort: option.id })); setComposerMenu(null); }}>
-                        <strong>{option.label}</strong><span>{modelConfig.reasoningEffort === option.id ? "✓" : ""}</span>
-                      </button>
-                    ))}
-                    <div className="composer-reasoning-divider" />
-                    <button type="button" className="composer-submenu-trigger" onClick={() => setReasoningSubmenu((current) => current === "model" ? null : "model")}>
-                      <strong>{modelLabel}</strong><span>›</span>
-                    </button>
-                    {reasoningSubmenu === "model" ? (
-                      <div className="composer-picker-menu composer-model-submenu">
-                        <span className="composer-menu-label">模型</span>
-                        {composerModelOptions.map((option, index) => (
-                          <button key={`legacy-model-${option.id}-${index}`} type="button" onClick={() => selectOfficialComposerModel(option.id)}>
-                            <strong>{option.label}</strong><span>{modelConfig.model.toLowerCase() === option.id.toLowerCase() ? "✓" : ""}</span>
-                          </button>
-                        ))}
-                        {renderCustomModelMenu(reasoningMenuPosition == null)}
-                      </div>
-                    ) : null}
-                    <button type="button" className="composer-submenu-trigger" onClick={() => setReasoningSubmenu((current) => current === "speed" ? null : "speed")}>
-                      <strong>速度</strong><span>›</span>
-                    </button>
-                    {reasoningSubmenu === "speed" ? (
-                      <div className="composer-picker-menu composer-speed-submenu">
-                        <span className="composer-menu-label">速度</span>
-                        {[{ id: "standard", label: "标准" }, { id: "fast", label: "快速" }].map((option) => (
-                          <button key={`legacy-speed-${option.id}`} type="button" onClick={() => { setComposerSpeed(option.id as "standard" | "fast"); setReasoningSubmenu(null); setComposerMenu(null); }}>
-                            <strong>{option.label}</strong><span>{composerSpeed === option.id ? "✓" : ""}</span>
-                          </button>
-                        ))}
-                      </div>
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
               <button
                 type="button"
                 className="composer-icon-button composer-history-button"
@@ -8368,6 +8955,19 @@ function renderChatModule() {
     if (name.endsWith(".txt")) return "txt" as const;
     return null;
   })();
+  useEffect(() => {
+    if (!window.newbrain?.onBrowserPageMark) return;
+    return window.newbrain.onBrowserPageMark((mark) => {
+      const instruction = formatBrowserPageMarkPrompt(mark);
+      if (!instruction.trim()) return;
+      submitComposerRequest({
+        question: instruction,
+        images: [],
+        keepComposer: true
+      });
+      setChatStatus("页面标注已发送到当前对话。");
+    });
+  });
   useEffect(() => {
     if (!activeBrainFile?.id || !selectedBrainProjectId || !window.newbrain?.ingestBrainFile) return;
     const previewKind = searchFilePreview?.kind;
@@ -8518,6 +9118,7 @@ function renderChatModule() {
     lines?: string[];
     docxHost?: HTMLElement | null;
     captureTarget?: HTMLElement | null;
+    htmlElement?: { elementId: string; role: string; page: number; text: string } | null;
   }) => {
     if (!documentAnnotationActive) return;
     try {
@@ -8559,6 +9160,15 @@ function renderChatModule() {
           }),
           { rect: input.rect, viewport: input.viewport, transform: input.transform }
         );
+        if (input.htmlElement?.elementId) {
+          const hit = input.htmlElement;
+          anchor = {
+            ...anchor,
+            objectId: hit.elementId,
+            anchorId: `html:${hit.elementId}`,
+            selectedText: hit.text || formatHtmlSlideElementLocation(hit)
+          };
+        }
       } else if (input.format === "markdown") {
         anchor = resolveMarkdownAnchorFromMark(input.rect, input.viewport, brainDocumentAnchors, input.lines || []);
       } else if (input.format === "txt") {
@@ -9004,12 +9614,13 @@ function renderPreviewModule(placement: Extract<PreviewPlacement, "side" | "cent
                   color: documentMarkingColor,
                   savedAnnotations: savedFileAnnotations,
                   pendingMark: documentAnnotationPendingMark,
-                  onComplete: ({ rect, viewport, host }) => handlePreviewMark({
+                  onComplete: ({ rect, viewport, host, htmlElement }) => handlePreviewMark({
                     format: "image",
                     rect,
                     viewport,
                     transform: { coordinateSpace: "pixels", basisWidth: viewport.width, basisHeight: viewport.height, scale: 1 },
-                    captureTarget: host
+                    captureTarget: host,
+                    htmlElement
                   })
                 }}
               />
@@ -9076,12 +9687,35 @@ function renderPreviewModule(placement: Extract<PreviewPlacement, "side" | "cent
                 {searchFilePreview.truncated ? (
                   <div className="search-file-preview-notice">文件较大，仅显示前 512 KB。</div>
                 ) : null}
-                <div className="workspace-artifact-markdown" data-testid="workspace-markdown-preview">
+                <div
+                  className="workspace-artifact-markdown"
+                  data-style-card={documentCanvasStyleCard ? "true" : undefined}
+                  style={documentCanvasStyleCard ? documentStylePreviewCss(documentCanvasStyleCard.values) : undefined}
+                >
+                  {documentCanvasStyleCard?.chrome.headerTexts[0] ? (
+                    <div className="workspace-artifact-markdown-chrome">{documentCanvasStyleCard.chrome.headerTexts[0]}</div>
+                  ) : null}
                   <MarkdownMessage
+                    data-testid="workspace-markdown-preview"
                     content={String(searchFilePreview.content || "")}
                     workspaceId={selectedWorkspace?.id}
                     onOpenLocalFile={openLocalFilePreview}
-                  collapsible={false}
+                    collapsible={false}
+                  />
+                  <DocumentMarkingLayer
+                    active={documentAnnotationActive}
+                    tool={documentMarkingTool}
+                    color={documentMarkingColor}
+                    savedAnnotations={savedFileAnnotations}
+                    pendingMark={documentAnnotationPendingMark}
+                    onComplete={({ rect, viewport, host }) => handlePreviewMark({
+                      format: "markdown",
+                      rect,
+                      viewport,
+                      lines: splitFilePreviewLines(String(searchFilePreview.content || "")),
+                      transform: { coordinateSpace: "pixels", basisWidth: viewport.width, basisHeight: viewport.height, scale: 1 },
+                      captureTarget: host
+                    })}
                   />
                 </div>
               </>
@@ -9092,7 +9726,7 @@ function renderPreviewModule(placement: Extract<PreviewPlacement, "side" | "cent
                 ) : null}
                 <div className="workspace-artifact-text-shell">
                   <pre><code>{(() => {
-                  const contentLines = String(searchFilePreview.content || "").split("\n");
+                  const contentLines = splitFilePreviewLines(String(searchFilePreview.content || ""));
                   return contentLines.map((line: string, index: number) => {
                     const lineNumber = index + 1;
                     const citationSelected = Boolean(searchFilePreview.line)
@@ -9112,7 +9746,7 @@ function renderPreviewModule(placement: Extract<PreviewPlacement, "side" | "cent
                         data-preview-line={lineNumber}
                         key={lineNumber}
                       >
-                        <i>{lineNumber}</i>{line}{index < contentLines.length - 1 ? "\n" : ""}
+                        <i>{lineNumber}</i>{line}
                       </span>
                     );
                   });
@@ -9129,7 +9763,7 @@ function renderPreviewModule(placement: Extract<PreviewPlacement, "side" | "cent
                         rect,
                         viewport,
                         transform: { coordinateSpace: "pixels", basisWidth: viewport.width, basisHeight: viewport.height, scale: 1 },
-                        lines: String(searchFilePreview.content || "").split("\n"),
+                        lines: splitFilePreviewLines(String(searchFilePreview.content || "")),
                         captureTarget: host
                       })}
                     />
@@ -9434,6 +10068,11 @@ function renderSkillsModule() {
     }
 
     function openCreatorChat(invocation: string, draft = "") {
+      persistComposerDraftBucket(composerDraftKey({
+        sidebarRow: "feature:new-chat",
+        isComposingNewThread: true,
+        sceneKey: selectedBrainWorkspaceKey
+      }), draft);
       setSelectedSidebarRow("feature:new-chat");
       setErrorMessage?.("");
       setSearchFilePreview(null);
@@ -9755,6 +10394,11 @@ function renderPluginsModule() {
       : "0 个结果";
 
     function openCreatorChat(invocation: string, draft = "") {
+      persistComposerDraftBucket(composerDraftKey({
+        sidebarRow: "feature:new-chat",
+        isComposingNewThread: true,
+        sceneKey: selectedBrainWorkspaceKey
+      }), draft);
       setSelectedSidebarRow("feature:new-chat");
       setErrorMessage?.("");
       setSearchFilePreview(null);
@@ -10427,6 +11071,11 @@ function renderAutomationPrototypeModule() {
     ];
 
     function openCreatorChat(invocation: string, draft = "") {
+      persistComposerDraftBucket(composerDraftKey({
+        sidebarRow: "feature:new-chat",
+        isComposingNewThread: true,
+        sceneKey: selectedBrainWorkspaceKey
+      }), draft);
       setSelectedSidebarRow("feature:new-chat");
       setErrorMessage?.("");
       setSearchFilePreview(null);
@@ -10657,7 +11306,7 @@ function renderAutomationPrototypeModule() {
               const open = automationMenuId === item.id;
               const unread = Boolean(item.unread || item.hasNewResult);
               return (
-                <article className={`scheduled-task${unread ? " unread" : ""}`} key={item.id} onClick={() => setAutomationDetailModalId(item.id)}>
+                <article className={`scheduled-task${unread ? " unread" : ""}`} key={item.id} onClick={() => { setAutomationMenuId(""); setAutomationDetailModalId(item.id); }}>
                   <div className="scheduled-copy">
                     <h3>{item.title || "未命名自动化"}{unread ? <span>新结果</span> : null}</h3>
                     <p>{item.prompt || item.trigger || "对话创建"}</p>
@@ -10679,7 +11328,7 @@ function renderAutomationPrototypeModule() {
                   <button className="task-menu-btn" type="button" aria-label="更多操作" onClick={(event) => { event.stopPropagation(); setAutomationMenuId(open ? "" : item.id); }}>•••</button>
                   {open ? (
                     <div className="catalog-menu-popover" role="menu" onClick={(event) => event.stopPropagation()}>
-                      <button type="button" onClick={(event) => { event.stopPropagation(); void runAutomationNow(item); }}>立即执行</button>
+                      <button type="button" onClick={(event) => { event.stopPropagation(); setAutomationMenuId(""); void runAutomationNow(item); }}>立即执行</button>
                       <button type="button" onClick={() => { setAutomationMenuId(""); void toggleAutomation(item); }}>{key === "paused" ? "开启任务" : "暂停任务"}</button>
                       <button type="button" onClick={() => { setAutomationMenuId(""); startNewAutomation(`请帮我修改自动化任务“${item.title}”。当前计划：${scheduleLabel(item)}。当前指令：${item.prompt || item.trigger || ""}`); }}>在对话中编辑</button>
                       <button type="button" onClick={() => { setAutomationMenuId(""); setAutomationDetailModalId(item.id); }}>查看详情</button>
@@ -11120,7 +11769,6 @@ function renderMobileModule() {
                     setActiveFeature("new-chat");
                     setNewThreadScope("chat");
                     setIsComposingNewThread(true);
-                    setQuestion("");
                   }}
                 >
                   <SidebarIcon name="edit" />聊天
@@ -11183,6 +11831,7 @@ function renderWorkspaceModules() {
       setNewThreadScope("chat");
       setChatUsesProject?.(false);
       setActiveFeature("new-chat");
+      persistComposerDraftBucket(`thread:${thread.id}`, prompt);
       setQuestion(prompt);
       if (questionRef) questionRef.current = prompt;
       composerTextareaRef.current?.setValue?.(prompt);
@@ -11233,6 +11882,14 @@ function renderWorkspaceModules() {
             Expand (.center) keeps chat + Tools side-by-side (hide left nav only). */}
         {brainToolsCentered ? renderBrainResourcePanel("center") : null}
         {brainToolsSide ? renderBrainResourcePanel("side") : null}
+        {bottomTerminalOpen && activeFeature === "new-chat" ? (
+          <SoftwareWorkspace
+            projectId={selectedBrainProject?.id}
+            activeView="terminal"
+            variant="bottom"
+            onClose={() => setBottomTerminalOpen(false)}
+          />
+        ) : null}
         {/* Residual expand after 收起 — workspace-frame host so empty home / new-chat (hidden topbar) and no-project still show panel-right. */}
         {activeFeature === "new-chat" && brainResourcePlacement === "hidden" && previewPlacement !== "side" ? (
           <button
@@ -11283,7 +11940,30 @@ function renderWorkspaceModules() {
             mode="success"
             applied={appUpdateApplied}
             notes={appUpdateApplied.notes}
-            onAcknowledgeSuccess={() => dismissAppliedAppUpdate?.()}
+            onAcknowledgeSuccess={() => {
+              if (shouldCelebrateMilestoneUpgrade(appUpdateApplied)) {
+                markReleaseTourCompletion("skipped");
+              }
+              dismissAppliedAppUpdate?.();
+            }}
+            onViewNewFeatures={() => {
+              setReleaseTourOpen(true);
+              dismissAppliedAppUpdate?.();
+            }}
+          />,
+          document.body
+        ) : null}
+        {typeof document !== "undefined" && releaseTourOpen ? createPortal(
+          <ReleaseTour15
+            open
+            onSkip={() => {
+              markReleaseTourCompletion("skipped");
+              setReleaseTourOpen(false);
+            }}
+            onComplete={() => {
+              markReleaseTourCompletion("done");
+              setReleaseTourOpen(false);
+            }}
           />,
           document.body
         ) : null}
@@ -11295,17 +11975,34 @@ function renderWorkspaceModules() {
             notes={appUpdateStatus?.notes || appUpdateProgress?.notes}
             progress={appUpdateProgress}
             busy={Boolean(appUpdateBusy)}
-            onClose={() => dismissAppUpdateProgress?.()}
+            onClose={() => {
+              // Error/done close: same as cancel — do not re-prompt this version.
+              const version = String(
+                appUpdateStatus?.latestVersion
+                  || appUpdateProgress?.latestVersion
+                  || ""
+              );
+              setDismissedAppUpdateVersion(version);
+              void skipDesktopAppUpdate?.(version);
+            }}
             onLater={() => {
-              dismissAppUpdateProgress?.();
-              dismissAppUpdateDiscover?.();
-              setDismissedAppUpdateVersion(String(appUpdateStatus?.latestVersion || ""));
+              // 「取消 / 稍后」必须持久跳过当前 latest，否则轮询会没完没了重弹。
+              const version = String(
+                appUpdateStatus?.latestVersion
+                  || appUpdateProgress?.latestVersion
+                  || ""
+              );
+              setDismissedAppUpdateVersion(version);
+              void skipDesktopAppUpdate?.(version);
             }}
             onSkip={() => {
-              void skipDesktopAppUpdate?.();
-              dismissAppUpdateProgress?.();
-              dismissAppUpdateDiscover?.();
-              setDismissedAppUpdateVersion(String(appUpdateStatus?.latestVersion || ""));
+              const version = String(
+                appUpdateStatus?.latestVersion
+                  || appUpdateProgress?.latestVersion
+                  || ""
+              );
+              setDismissedAppUpdateVersion(version);
+              void skipDesktopAppUpdate?.(version);
             }}
             onUpdateNow={() => void startDesktopAppUpdate?.()}
             onRestartNow={() => void applyDesktopAppUpdate?.()}

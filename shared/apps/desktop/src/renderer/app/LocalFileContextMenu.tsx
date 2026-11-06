@@ -74,12 +74,16 @@ export function LocalFileContextMenu({ menu, workspaceId, onClose }: {
   const availableTools = systemTools.filter((tool) => tool.available);
 
   const menuElement = <div className="markdown-file-context-menu" role="menu" style={{ left: menu.x, top: menu.y }} onPointerDown={(event) => event.stopPropagation()}>
+    <button type="button" role="menuitem" onClick={() => void performFileAction("open-with")}>用系统默认打开</button>
     {visualStudio ? <button type="button" role="menuitem" onClick={() => void openWithSystemTool(visualStudio)}>在 Visual Studio 中打开</button> : null}
     <div className="markdown-file-context-submenu">
       <button type="button" role="menuitem"><span>打开方式</span><strong>›</strong></button>
       <div className="markdown-file-context-submenu-panel">
         {availableTools.map((tool) => <button type="button" role="menuitem" key={tool.id} onClick={() => void openWithSystemTool(tool)}>
-          <i className={`system-tool-menu-icon ${tool.kind}`}>{tool.icon}</i><span>{tool.label}</span>
+          {tool.iconUrl
+            ? <img className="system-tool-icon" src={tool.iconUrl} alt="" />
+            : <i className={`system-tool-menu-icon ${tool.kind}`}>{tool.icon}</i>}
+          <span>{tool.label}</span>
         </button>)}
         {!availableTools.length ? <span className="system-tool-menu-empty">未检测到可用工具</span> : null}
       </div>

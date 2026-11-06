@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8">
+    <title>芯芯左右贴边原型</title>
+    <style>
+      * { box-sizing: border-box; }
+      html, body {
+        margin: 0;
+        min-height: 100%;
+        background: #d7e4f2;
+        color: #3d342c;
+        font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+      }
+      body { padding: 28px 32px 48px; }
+      h1 { margin: 0 0 6px; font-size: 22px; font-weight: 650; }
+      p.lead { margin: 0 0 22px; max-width: 760px; color: #6d6258; font-size: 14px; }
+      .grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 18px;
+        margin-bottom: 22px;
+      }
+      .card, .live-wrap {
+        background: rgba(255, 252, 247, 0.86);
+        border-radius: 16px;
+        box-shadow: 0 10px 28px rgba(70, 90, 120, 0.12);
+      }
+      .card header, .live-wrap header {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        padding: 12px 16px 0;
+      }
+      header strong { font-size: 15px; }
+      header span { font-size: 12px; color: #8a7b70; }
+      .stage {
+        position: relative;
+        height: 320px;
+        margin: 12px;
+        overflow: hidden;
+        border-radius: 12px;
+        background:
+          linear-gradient(180deg, rgba(255,255,255,0.35), transparent 42%),
+          #c5d7ea;
+      }
+      .stage.live { height: 420px; margin: 0; border-radius: 18px; }
+      .bezel {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        z-index: 1;
+        width: 26px;
+        background: linear-gradient(90deg, #7f96af, #a9bdd1 55%, #8ea4bc);
+      }
+      .bezel.right {
+        right: 0;
+        background: linear-gradient(270deg, #7f96af, #a9bdd1 55%, #8ea4bc);
+      }
+      .clip {
+        position: absolute;
+        z-index: 2;
+        top: 28px;
+        width: 310px;
+        height: 260px;
+        overflow: hidden;
+      }
+      .stage.live .clip { top: 70px; }
+      .clip.from-left { left: 0; }
+      .clip.from-right { right: 0; }
+      .clip.ears { width: 70px; }
+      .clip img {
+        position: absolute;
+        top: 8px;
+        height: 240px;
+        width: 286px;
+        user-select: none;
+        pointer-events: none;
+        animation: bob 2.4s ease-in-out infinite;
+      }
+      .clip.from-left img { left: -46px; }
+      .clip.from-left.ears img { left: -224px; }
+      .clip.from-right img {
+        right: -46px;
+        transform-origin: center center;
+        animation-name: bob-right;
+      }
+      .clip.from-right.ears img { right: auto; left: 0; }
+      @keyframes bob {
+        0%, 100% { transform: translateY(0); }
+        50% { transform: translateY(-4px); }
+      }
+      @keyframes bob-right {
+        0%, 100% { transform: scaleX(-1) translateY(0); }
+        50% { transform: scaleX(-1) translateY(-4px); }
+      }
+      .label {
+        position: absolute;
+        left: 50%;
+        bottom: 12px;
+        z-index: 4;
+        transform: translateX(-50%);
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: rgba(255, 250, 243, 0.92);
+        font-size: 12px;
+        color: #6b5346;
+        white-space: nowrap;
+      }
+      .live-wrap { padding: 14px 14px 16px; }
+      .live-wrap header { padding: 2px 8px 10px; }
+      #status { font-size: 13px; color: #6d6258; }
+    </style>
+  </head>
+  <body>
+    <h1>左右贴边</h1>
+    <p class="lead">跟示意图一样：整只趴着转过来。左边脑袋朝右，爪子扒在左边；右边脑袋朝左，爪子扒在右边。平时只露两只耳朵。</p>
+    <div class="grid">
+      <article class="card">
+        <header><strong>左边 · 平时</strong><span>只露耳朵</span></header>
+        <div class="stage">
+          <div class="clip from-left ears"><img src="../assets/boy-head-flat.png?v=20" alt=""></div>
+          <i class="bezel left"></i>
+          <div class="label">只露两只耳朵</div>
+        </div>
+      </article>
+      <article class="card">
+        <header><strong>左边 · 鼠标靠近</strong><span>趴着转过来，脑袋朝右</span></header>
+        <div class="stage">
+          <div class="clip from-left"><img src="../assets/boy-head-flat.png?v=20" alt=""></div>
+          <i class="bezel left"></i>
+          <div class="label">头横着探出来</div>
+        </div>
+      </article>
+      <article class="card">
+        <header><strong>右边 · 平时</strong><span>只露耳朵</span></header>
+        <div class="stage">
+          <div class="clip from-right ears"><img src="../assets/boy-head-flat.png?v=20" alt=""></div>
+          <i class="bezel right"></i>
+          <div class="label">只露两只耳朵</div>
+        </div>
+      </article>
+      <article class="card">
+        <header><strong>右边 · 鼠标靠近</strong><span>趴着转过来，脑袋朝左</span></header>
+        <div class="stage">
+          <div class="clip from-right"><img src="../assets/boy-head-flat.png?v=20" alt=""></div>
+          <i class="bezel right"></i>
+          <div class="label">头横着探出来</div>
+        </div>
+      </article>
+    </div>
+    <section class="live-wrap">
+      <header>
+        <strong>把鼠标移到左边或右边</strong>
+        <span id="status">现在：两边都只露耳朵</span>
+      </header>
+      <div class="stage live" id="live">
+        <div class="clip from-left ears" id="live-left"><img src="../assets/boy-head-flat.png?v=20" alt=""></div>
+        <div class="clip from-right ears" id="live-right"><img src="../assets/boy-head-flat.png?v=20" alt=""></div>
+        <i class="bezel left"></i>
+        <i class="bezel right"></i>
+      </div>
+    </section>
+    <script>
+      const live = document.getElementById("live");
+      const liveLeft = document.getElementById("live-left");
+      const liveRight = document.getElementById("live-right");
+      const status = document.getElementById("status");
+      function setPeek(el, open) {
+        el.classList.toggle("ears", !open);
+      }
+      live.addEventListener("pointermove", (event) => {
+        const rect = live.getBoundingClientRect();
+        const x = event.clientX - rect.left;
+        const nearLeft = x <= 160;
+        const nearRight = rect.width - x <= 160;
+        setPeek(liveLeft, nearLeft);
+        setPeek(liveRight, nearRight);
+        status.textContent = nearLeft ? "现在：左边露出脑袋，看向右边" : nearRight ? "现在：右边露出脑袋，看向左边" : "现在：两边都只露耳朵";
+      });
+      live.addEventListener("pointerleave", () => {
+        setPeek(liveLeft, false);
+        setPeek(liveRight, false);
+        status.textContent = "现在：两边都只露耳朵";
+      });
+    </script>
+  </body>
+</html>

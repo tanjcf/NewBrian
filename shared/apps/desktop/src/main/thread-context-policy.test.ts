@@ -14,8 +14,9 @@ function message(index: number, content = `message-${index}`): ChatMessage {
   return { id: `message-${index}`, role: index % 2 ? "assistant" : "user", content, createdAt: "2026-01-01T00:00:00.000Z" };
 }
 
-test("uses the Codex 90 percent auto-compaction threshold", () => {
-  const below = [message(0, "x".repeat(300)), message(1)];
+test("uses the OpenClaw 75 percent auto-compaction threshold", () => {
+  // window=100 → trigger 75 tokens; chars/4 heuristic (+4 framing per message)
+  const below = [message(0, "x".repeat(200)), message(1)];
   const above = [message(0, "x".repeat(400)), message(1)];
   assert.equal(shouldCompactThreadMessages(below, undefined, 100), false);
   assert.equal(shouldCompactThreadMessages(above, undefined, 100), true);
@@ -67,6 +68,11 @@ test("counts oversized tool events toward the compaction threshold", () => {
   }];
   assert.equal(shouldCompactThreadMessages(messages, undefined, 100), false);
   assert.equal(shouldCompactThreadMessages(messages, undefined, 100, events), true);
+});
+
+test("byte soft cap forces compaction even when token estimate is under trigger", () => {
+  const messages = [message(0, "x".repeat(300_000)), message(1, "short")];
+  assert.equal(shouldCompactThreadMessages(messages, undefined, 200_000), true);
 });
 
 test("force compaction replaces history even when under soft threshold", () => {

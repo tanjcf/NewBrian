@@ -55,3 +55,12 @@ export function selectModelRequestAuth(
   if (apiKey) return { source: "configured_api_key" as const, bearerToken: apiKey, useGatewayBaseUrl: false };
   return { source: "none" as const, bearerToken: "", useGatewayBaseUrl: false };
 }
+
+/**
+ * Catalog / Auto / future spring-app ChatGPT·Codex·Sub2API routes.
+ * Authenticate with the desktop login session only. Upstream provider keys
+ * stay on spring-app; a client API key must not be sent and is not required.
+ */
+export function selectGatewayModelRequestAuth(state: ModelRequestAuthState | null | undefined) {
+  return selectModelRequestAuth(state, "");
+}

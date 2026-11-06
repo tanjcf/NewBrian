@@ -238,10 +238,12 @@ test("runtime exposes dynamically registered MCP-style tools to the agent loop",
     let calls = 0;
     const result = await runtime.advanceAgentLoop(async ({ tools }) => {
       calls += 1;
-      assert.ok(tools.some((tool) => tool.name === "mcp__demo__lookup"));
-      return calls === 1
-        ? { toolCalls: [{ id: "m1", name: "mcp__demo__lookup", arguments: "{}" }] }
-        : { content: "done" };
+      if (calls === 1) {
+        assert.ok(tools.some((tool) => tool.name === "tools.resolve"));
+        assert.ok(!tools.some((tool) => tool.name === "mcp__demo__lookup"));
+        return { toolCalls: [{ id: "m1", name: "mcp__demo__lookup", arguments: "{}" }] };
+      }
+      return { content: "done" };
     });
     assert.equal(result.status, "completed");
     assert.deepEqual(runtime.unregisterExternalTools("mcp"), ["mcp__demo__lookup"]);
@@ -510,7 +512,7 @@ test("switching the running loop to full access skips later approval prompts", a
       }
       return { content: "done" };
     };
-    runtime.startAgentLoop([{ role: "user", content: "run" }], { permissionMode: "agent" });
+    runtime.startAgentLoop([{ role: "user", content: "run" }], { permissionMode: "approval" });
     const paused = await runtime.advanceAgentLoop(callModel);
     assert.equal(paused.status, "awaiting-approval");
     runtime.setAgentLoopPermissionMode("full");

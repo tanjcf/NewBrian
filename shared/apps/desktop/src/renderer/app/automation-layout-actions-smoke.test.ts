@@ -83,4 +83,7 @@ test(`${CASE_ID} keeps skill and automation rows from covering each other's butt
   assert.match(modules, /className="skill-row"/);
   assert.match(modules, /className=\{`scheduled-task/);
   assert.match(modules, /className="task-menu"/);
+  assert.match(modules, /if \(!automationMenuId && !skillMenuId\) return;/);
+  assert.match(modules, /target\.closest\("\.task-menu"\)/);
+  assert.match(modules, /target\.closest\("\.skill-actions"\)/);
 });

@@ -42,6 +42,26 @@ test("defaults autoSkillEnabled to true when the preference is omitted", () => {
   assert.equal(normalized.personalization.autoSkillEnabled, true);
 });
 
+test("desktop pet stays off until explicitly enabled", () => {
+  const workspaceStateRoot = resolve("test-state");
+  const defaults = createDefaultDesktopPreferences(workspaceStateRoot, {});
+  assert.equal(defaults.pet.enabled, false);
+  const omitted = normalizeDesktopPreferencesValue({} as never, {
+    defaults,
+    workspaceStateRoot,
+    isPackaged: false
+  });
+  assert.equal(omitted.pet.enabled, false);
+  const enabled = normalizeDesktopPreferencesValue({
+    pet: { enabled: true }
+  } as never, {
+    defaults,
+    workspaceStateRoot,
+    isPackaged: false
+  });
+  assert.equal(enabled.pet.enabled, true);
+});
+
 test("defaults market.directClawhubAllowed to true (desktop ClawHub direct)", () => {
   const workspaceStateRoot = resolve("test-state");
   const defaults = createDefaultDesktopPreferences(workspaceStateRoot, {});

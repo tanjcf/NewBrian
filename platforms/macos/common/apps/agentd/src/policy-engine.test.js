@@ -186,6 +186,33 @@ test("requires approval for common Windows exfiltration commands", () => {
   }
 });
 
+test("outside-workspace search asks while outside writes stay denied", () => {
+  const outside = process.platform === "win32"
+    ? "I:\\G盘迁移备份\\workrpase\\BRAIN\\pet\\doc"
+    : "/tmp/pet-doc";
+  const engine = new PolicyEngine();
+  for (const toolName of ["workspace.grep", "workspace.glob", "workspace.search", "workspace.read"]) {
+    const asked = engine.evaluate({
+      toolName,
+      arguments: { path: outside, pattern: "README" },
+      descriptor: { kind: "read", risk: "low", requiresApproval: false },
+      workspacePath: workspace,
+      permissionMode: "approval"
+    });
+    assert.equal(asked.decision, "ask", toolName);
+    assert.equal(asked.ruleId, "workspace-boundary-read-ask", toolName);
+  }
+  const deniedWrite = engine.evaluate({
+    toolName: "workspace.write_file",
+    arguments: { path: outside, content: "x" },
+    descriptor: { kind: "write", risk: "medium", requiresApproval: true },
+    workspacePath: workspace,
+    permissionMode: "approval"
+  });
+  assert.equal(deniedWrite.decision, "deny");
+  assert.equal(deniedWrite.ruleId, "workspace-boundary");
+});
+
 test("full access permits non-critical mutating absolute paths outside the workspace", () => {
   const outside = process.platform === "win32" ? "C:\\Windows\\Temp\\x" : "/tmp/x";
   const command = process.platform === "win32"

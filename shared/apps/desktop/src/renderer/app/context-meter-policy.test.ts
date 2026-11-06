@@ -19,6 +19,7 @@ test("estimates text tokens with Cursor-like chars/4 heuristic", () => {
 
 test("resolves context window from selected model routing max_context", () => {
   assert.equal(resolveContextWindowTokens(null), DEFAULT_CONTEXT_WINDOW_TOKENS);
+  assert.equal(DEFAULT_CONTEXT_WINDOW_TOKENS, 128_000);
   assert.equal(
     resolveContextWindowTokens({
       model: "gpt-5",
@@ -28,6 +29,13 @@ test("resolves context window from selected model routing max_context", () => {
       ]
     }),
     200_000
+  );
+  assert.equal(
+    resolveContextWindowTokens({
+      model: "unknown",
+      availableModels: []
+    }),
+    128_000
   );
 });
 

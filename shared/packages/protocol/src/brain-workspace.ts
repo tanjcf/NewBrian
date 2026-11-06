@@ -480,4 +480,27 @@ export const brainWorkspaceIpcChannels = {
   ,dataAnalysisSave: "brain:data:analysis-save"
   ,dataAnalysisCook: "brain:data:analysis-cook"
   ,sceneMediaGenerate: "brain:media:scene-generate"
+  ,documentCanvasGet: "brain:document-canvas:get"
+  ,documentCanvasSave: "brain:document-canvas:save"
+  ,documentCanvasExtractStyle: "brain:document-canvas:extract-style"
+  ,documentCanvasConfirmStyle: "brain:document-canvas:confirm-style"
+  ,documentCanvasConfirmExport: "brain:document-canvas:confirm-export"
+  ,documentCanvasListTemplates: "brain:document-canvas:list-templates"
 } as const;
+
+export interface BrainDocumentCanvasGetInput extends BrainProjectGetInput {}
+export interface BrainDocumentCanvasSaveInput extends BrainProjectGetInput {
+  session: Record<string, unknown>;
+}
+export interface BrainDocumentCanvasExtractStyleInput extends BrainProjectGetInput {
+  fileName: string;
+  bytesBase64: string;
+}
+export interface BrainDocumentCanvasConfirmStyleInput extends BrainProjectGetInput {
+  styleCard: Record<string, unknown>;
+  pinToProject?: boolean;
+}
+export interface BrainDocumentCanvasConfirmExportInput extends BrainProjectGetInput {
+  format: "pptx" | "docx" | "pdf";
+  sidecarPath?: string;
+}

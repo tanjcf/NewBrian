@@ -39,9 +39,11 @@ function dispatchSseBlock(block: string, options: ModelResponseStreamOptions) {
       ? (event.type === "response.output_text.delta" || event.type === "response.refusal.delta" ? event.delta : "")
       : event.choices?.[0]?.delta?.content;
     if (typeof delta === "string" && delta) options.onTextDelta?.(delta);
-    const terminal = event.type === "response.completed" || Boolean(event.choices?.some(
-      (choice: { finish_reason?: unknown }) => choice?.finish_reason
-    ));
+    const terminal = event.type === "response.completed"
+      || event.type === "response.failed"
+      || Boolean(event.choices?.some(
+        (choice: { finish_reason?: unknown }) => choice?.finish_reason
+      ));
     const responseToolProgress = event.type === "response.output_item.added"
       || event.type === "response.function_call_arguments.delta"
       || event.type === "response.output_item.done";

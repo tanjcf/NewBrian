@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildAutoModeOrchestratorInstruction } from "./auto-orchestrator-policy.ts";
+import { buildAutoModeMainLoopInstruction } from "./auto-orchestrator-policy.ts";
 import { DesktopWebSearchClient } from "./desktop-web-search-client.ts";
 import { registerDesktopWebSearchTools } from "./desktop-web-search-tools.ts";
 import { buildResearchLeadInstruction, buildResearchPlan } from "./research-plan-policy.ts";
@@ -130,10 +130,10 @@ test(`${CASE_ID} keeps paid and finance search out of model-facing search instru
     }
   }
 
-  const orchestrator = buildAutoModeOrchestratorInstruction({
+  const mainLoop = buildAutoModeMainLoopInstruction({
     taskClass: "research",
     latestUserText: "今天有哪些新闻"
   });
-  assert.match(orchestrator, SPRING_SEARCH_PATTERN);
-  assert.doesNotMatch(orchestrator, FORBIDDEN_SEARCH);
+  assert.match(mainLoop, SPRING_SEARCH_PATTERN);
+  assert.doesNotMatch(mainLoop, FORBIDDEN_SEARCH);
 });

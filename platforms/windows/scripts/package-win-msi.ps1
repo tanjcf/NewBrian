@@ -26,6 +26,30 @@ function Resolve-RceditPath {
   return $hit.FullName
 }
 
+function Invoke-ElectronBuilderLogged {
+  param(
+    [Parameter(Mandatory = $true)][string]$ElectronBuilderJs,
+    [Parameter(Mandatory = $true)][string[]]$BuilderArgs,
+    [Parameter(Mandatory = $true)][string]$LogPath
+  )
+  # Under $ErrorActionPreference=Stop, piping native stderr (2>&1 | Tee-Object) can
+  # abort the build with an empty NativeCommandError. Also, bare Tee-Object would
+  # stream log lines as the function's return value and break exit-code checks.
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    $output = & node $ElectronBuilderJs @BuilderArgs 2>&1
+    $code = 0
+    if ($null -ne $LASTEXITCODE) { $code = [int]$LASTEXITCODE }
+    $lines = @($output | ForEach-Object { "$_" })
+    [System.IO.File]::WriteAllLines($LogPath, $lines)
+    foreach ($line in $lines) { Write-Host $line }
+    return $code
+  } finally {
+    $ErrorActionPreference = $prev
+  }
+}
+
 function Set-NewBrainExecutableIcon {
   param(
     [Parameter(Mandatory = $true)][string]$ExecutablePath,
@@ -111,10 +135,10 @@ $previewUrl = if ($isProduction) { $env:NEWBRAIN_PRODUCTION_PREVIEW_URL } else {
 # Test keeps the known-live Spring IP. Production uses separate API and web domains;
 # retired *.wangjietech.com hosts stay in rewrite lists for legacy asar cleanup only.
 if ([string]::IsNullOrWhiteSpace($gatewayBaseUrl)) {
-  $gatewayBaseUrl = if ($isProduction) { "https://api.sinnauze.cn/v1" } else { "http://120.48.151.202:8790/v1" }
+  $gatewayBaseUrl = if ($isProduction) { "https://api.sinnauze.cn/v1" } else { "http://203.0.113.10:8790/v1" }
 }
 if ([string]::IsNullOrWhiteSpace($previewUrl)) {
-  $previewUrl = if ($isProduction) { "https://www.sinnauze.cn" } else { "http://120.48.151.202:3000" }
+  $previewUrl = if ($isProduction) { "https://www.sinnauze.cn" } else { "http://203.0.113.10:3000" }
 }
 $allowUnsigned = $AllowUnsigned -or ($env:NEWBRAIN_ALLOW_UNSIGNED -eq "true")
 $requireSignature = ($isProduction -or ($env:NEWBRAIN_REQUIRE_SIGNATURE -eq "true")) -and -not $allowUnsigned
@@ -181,6 +205,30 @@ $prePackageSmokes = @(
     Path = Join-Path $repoRoot "apps\agentd\src\ppt-content-theme-smoke.test.js"
   },
   @{
+    Id = "OUTSIDE-WORKSPACE-SEARCH-SMOKE-001"
+    Paths = @(
+      (Join-Path $repoRoot "apps\agentd\src\outside-workspace-search-smoke.test.js"),
+      (Join-Path $sourceRoot "shared\apps\agentd\src\outside-workspace-search-smoke.test.js"),
+      (Join-Path $repoRoot "..\..\shared\apps\agentd\src\outside-workspace-search-smoke.test.js")
+    )
+  },
+  @{
+    Id = "GLOB-PATHS-IN-OUTPUT-SMOKE-001"
+    Paths = @(
+      (Join-Path $repoRoot "apps\agentd\src\glob-paths-in-output-smoke.test.js"),
+      (Join-Path $sourceRoot "shared\apps\agentd\src\glob-paths-in-output-smoke.test.js"),
+      (Join-Path $repoRoot "..\..\shared\apps\agentd\src\glob-paths-in-output-smoke.test.js")
+    )
+  },
+  @{
+    Id = "STRICT-TOOL-SCHEMA-SMOKE-001"
+    Paths = @(
+      (Join-Path $repoRoot "apps\agentd\src\strict-tool-schema-smoke.test.js"),
+      (Join-Path $sourceRoot "shared\apps\agentd\src\strict-tool-schema-smoke.test.js"),
+      (Join-Path $repoRoot "..\..\shared\apps\agentd\src\strict-tool-schema-smoke.test.js")
+    )
+  },
+  @{
     Id = "PPT-MARK-SEND-SMOKE-001"
     Path = Join-Path $desktopRoot "src\renderer\app\ppt-mark-send-smoke.test.ts"
   },
@@ -195,6 +243,66 @@ $prePackageSmokes = @(
   @{
     Id = "PREVIEW-FILE-MENU-SMOKE-001"
     Path = Join-Path $desktopRoot "src\renderer\app\preview-file-menu-smoke.test.ts"
+  },
+  @{
+    Id = "SYSTEM-TOOLS-OFFICE-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\main\system-tools-office-smoke.test.ts"
+  },
+  @{
+    Id = "SYSTEM-TOOL-NATIVE-ICON-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\main\system-tool-native-icon-smoke.test.ts"
+  },
+  @{
+    Id = "PROJECT-DIRECTORY-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\main\project-directory.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\main\project-directory.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\main\project-directory.test.ts")
+    )
+  },
+  @{
+    Id = "DOCUMENT-SPECIALTY-OCR-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\main\document-specialty-ocr-smoke.test.ts"
+  },
+  @{
+    Id = "DOCUMENT-SPECIALTY-IMAGE-TO-PPT-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\main\document-specialty-ocr-smoke.test.ts"
+  },
+  @{
+    Id = "COMPOSER-HIDE-SPECIALTY-MODELS-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\main\document-specialty-ocr-smoke.test.ts"
+  },
+  @{
+    Id = "PERSIST-USER-ON-SEND-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\main\persist-user-on-send-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\main\persist-user-on-send-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\main\persist-user-on-send-smoke.test.ts")
+    )
+  },
+  @{
+    Id = "GPT-SUBSCRIPTION-QUOTA-402-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\main\gpt-subscription-quota-402-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\main\gpt-subscription-quota-402-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\main\gpt-subscription-quota-402-smoke.test.ts")
+    )
+  },
+  @{
+    Id = "SINGLE-INSTANCE-RESTORE-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\main\single-instance-restore-smoke.test.ts"
+  },
+  @{
+    Id = "DESKTOP-TRAY-RESTORE-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\main\desktop-tray-restore-smoke.test.ts"
+  },
+  @{
+    Id = "MODEL-CHAT-DESTROYED-WINDOW-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\main\model-chat-destroyed-window-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\main\model-chat-destroyed-window-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\main\model-chat-destroyed-window-smoke.test.ts")
+    )
   },
   @{
     Id = "PREVIEW-EXPAND-SMOKE-001"
@@ -241,8 +349,48 @@ $prePackageSmokes = @(
     Path = Join-Path $desktopRoot "src\shared\sidebar-layout-smoke.test.ts"
   },
   @{
+    Id = "ACCOUNT-PET-TOGGLE-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\shared\sidebar-layout-smoke.test.ts"
+  },
+  @{
+    Id = "DESKTOP-PET-HOST-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\shared\desktop-pet-host-smoke.test.ts"
+  },
+  @{
+    Id = "DESKTOP-PET-HATCH-CHOICE-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\shared\desktop-pet-hatch-choice-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\shared\desktop-pet-hatch-choice-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\shared\desktop-pet-hatch-choice-smoke.test.ts")
+    )
+  },
+  @{
+    Id = "DESKTOP-PET-CLOUD-UNAVAILABLE-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\shared\desktop-pet-cloud-unavailable-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\shared\desktop-pet-cloud-unavailable-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\shared\desktop-pet-cloud-unavailable-smoke.test.ts")
+    )
+  },
+  @{
+    Id = "DESKTOP-PET-PACKAGED-SOFTFAIL-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\shared\desktop-pet-packaged-softfail-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\shared\desktop-pet-packaged-softfail-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\shared\desktop-pet-packaged-softfail-smoke.test.ts")
+    )
+  },
+  @{
     Id = "CHAT-TEXT-JITTER-SMOKE-001"
     Path = Join-Path $desktopRoot "src\renderer\app\chat-text-jitter-smoke.test.ts"
+  },
+  @{
+    Id = "CHAT-TEXT-OVERLAP-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\renderer\app\chat-text-overlap-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\renderer\app\chat-text-overlap-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\renderer\app\chat-text-overlap-smoke.test.ts")
+    )
   },
   @{
     Id = "CHAT-INPUT-HISTORY-ORDER-SMOKE-001"
@@ -305,6 +453,14 @@ $prePackageSmokes = @(
     Path = Join-Path $desktopRoot "src\renderer\app\composer-project-select.test.ts"
   },
   @{
+    Id = "COMPOSER-DRAFT-POLICY-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\renderer\app\composer-draft-policy.test.ts"
+  },
+  @{
+    Id = "COMPOSER-RESIZE-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\renderer\app\composer-resize.test.ts"
+  },
+  @{
     Id = "COMPOSER-FOOTER-CONTROLS-SMOKE-001"
     Path = Join-Path $desktopRoot "src\renderer\app\composer-footer-controls-smoke.test.ts"
   },
@@ -321,6 +477,14 @@ $prePackageSmokes = @(
     Path = Join-Path $desktopRoot "src\main\media-auth-401-smoke.test.ts"
   },
   @{
+    Id = "VIDEO-GATEWAY-TIMEOUT-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\main\video-gateway-timeout-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\main\video-gateway-timeout-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\main\video-gateway-timeout-smoke.test.ts")
+    )
+  },
+  @{
     Id = "AUTOMATION-HISTORY-RUN-SMOKE-001"
     Path = Join-Path $desktopRoot "src\shared\automation-history-run-smoke.test.ts"
   },
@@ -331,14 +495,92 @@ $prePackageSmokes = @(
   @{
     Id = "MARKDOWN-MESSAGE-SELECT-COPY-SMOKE-001"
     Path = Join-Path $desktopRoot "src\renderer\app\markdown-message-select-copy-smoke.test.ts"
+  },
+  @{
+    Id = "GOAL-COMPLETED-CARD-ANCHOR-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\renderer\app\goal-completed-card-anchor-smoke.test.ts"
+  },
+  @{
+    Id = "LOGIN-FAILURE-PROMPT-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\renderer\app\login-failure-prompt-smoke.test.ts"
+  },
+  @{
+    Id = "AUTOMATION-DEDICATED-THREAD-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\shared\automation-dedicated-thread-smoke.test.ts"
+  },
+  @{
+    Id = "NSIS-SILENT-UPGRADE-SMOKE-001"
+    Path = Join-Path $desktopRoot "build\installer-nsh-silent-upgrade.test.cjs"
+  },
+  @{
+    Id = "APP-UPDATE-SILENT-UPGRADE-SMOKE-001"
+    # Name kept for gate continuity; asserts Cockpit-style progress (/passive, no NSIS /S).
+    Path = Join-Path $desktopRoot "src\main\app-update-silent-upgrade-smoke.test.ts"
+  },
+  @{
+    Id = "APP-UPDATE-SKIP-CANCEL-SMOKE-001"
+    # Shared smoke: present after materialize under desktop, else resolve from BRAIN/shared.
+    Paths = @(
+      (Join-Path $desktopRoot "src\renderer\app\app-update-skip-cancel-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\renderer\app\app-update-skip-cancel-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\renderer\app\app-update-skip-cancel-smoke.test.ts")
+    )
+  },
+  @{
+    Id = "APP-UPDATE-VERIFY-NOTICE-SMOKE-001"
+    # Verify IPC errors must not be mashed into Settings「更新说明」(seen twice in the field).
+    Paths = @(
+      (Join-Path $desktopRoot "src\renderer\app\app-update-verify-notice-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\renderer\app\app-update-verify-notice-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\renderer\app\app-update-verify-notice-smoke.test.ts")
+    )
+  },
+  @{
+    Id = "APPROVAL-STICKY-AFTER-APPROVE-SMOKE-001"
+    # Clicking「批准并继续」must not stick on「等待批准」/「处理中，发送后排队」.
+    Paths = @(
+      (Join-Path $desktopRoot "src\renderer\app\approval-sticky-after-approve-smoke.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\renderer\app\approval-sticky-after-approve-smoke.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\renderer\app\approval-sticky-after-approve-smoke.test.ts")
+    )
+  },
+  @{
+    Id = "APP-UPDATE-SKIP-PROMPT-SMOKE-001"
+    Path = Join-Path $desktopRoot "src\renderer\app\app-update-progress-copy.test.ts"
+  },
+  @{
+    Id = "RELEASE-TOUR-1-5-SMOKE-001"
+    Paths = @(
+      (Join-Path $desktopRoot "src\renderer\app\release-tour-policy.test.ts"),
+      (Join-Path $sourceRoot "shared\apps\desktop\src\renderer\app\release-tour-policy.test.ts"),
+      (Join-Path $repoRoot "..\..\shared\apps\desktop\src\renderer\app\release-tour-policy.test.ts")
+    )
   }
 )
 foreach ($smoke in $prePackageSmokes) {
-  if (-not (Test-Path -LiteralPath $smoke.Path -PathType Leaf)) {
-    throw "Missing pre-package smoke case $($smoke.Id): $($smoke.Path)"
+  $smokePath = $null
+  if ($smoke.ContainsKey("Path") -and -not [string]::IsNullOrWhiteSpace([string]$smoke.Path)) {
+    if (Test-Path -LiteralPath $smoke.Path -PathType Leaf) {
+      $smokePath = $smoke.Path
+    }
+  }
+  if (-not $smokePath -and $smoke.ContainsKey("Paths")) {
+    foreach ($candidate in @($smoke.Paths)) {
+      if ([string]::IsNullOrWhiteSpace([string]$candidate)) { continue }
+      $resolved = $candidate
+      try { $resolved = (Resolve-Path -LiteralPath $candidate -ErrorAction Stop).Path } catch { }
+      if (Test-Path -LiteralPath $resolved -PathType Leaf) {
+        $smokePath = $resolved
+        break
+      }
+    }
+  }
+  if (-not $smokePath) {
+    $hint = if ($smoke.ContainsKey("Path")) { $smoke.Path } else { ($smoke.Paths -join " | ") }
+    throw "Missing pre-package smoke case $($smoke.Id): $hint"
   }
   Write-Host "Pre-package smoke: $($smoke.Id)" -ForegroundColor Cyan
-  & node --test $smoke.Path
+  & node --test $smokePath
   if ($LASTEXITCODE -ne 0) {
     throw "Pre-package smoke $($smoke.Id) failed. Packaging stopped."
   }
@@ -412,6 +654,46 @@ if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $documentWorkerPath -Pa
 }
 if (-not (Test-Path -LiteralPath $rustCorePackagePath -PathType Leaf)) {
   throw "Missing staged Rust Core binary: $rustCorePackagePath"
+}
+
+# Stage 芯芯 pet UI assets into extraResources (spring-app cloud is runtime truth; local MySQL optional).
+$petStageRoot = Join-Path $desktopRoot "resources\pet"
+$petSourceCandidates = @(
+  (Join-Path $sourceRoot "pet"),
+  (Join-Path $repoRoot "pet"),
+  (Join-Path $repoRoot "..\..\pet"),
+  "I:\py_workerposse\pet",
+  "C:\py_workerposse\pet"
+)
+$petSource = $null
+foreach ($candidate in $petSourceCandidates) {
+  if ([string]::IsNullOrWhiteSpace([string]$candidate)) { continue }
+  $html = Join-Path $candidate "src\pet.html"
+  if (Test-Path -LiteralPath $html -PathType Leaf) {
+    $petSource = (Resolve-Path -LiteralPath $candidate).Path
+    break
+  }
+}
+if (-not $petSource) {
+  throw "Missing pet project for packaging (need src\pet.html). Looked in: $($petSourceCandidates -join ' | ')"
+}
+Write-Host "Staging pet resources from $petSource -> $petStageRoot" -ForegroundColor Cyan
+if (Test-Path -LiteralPath $petStageRoot) {
+  Remove-Item -LiteralPath $petStageRoot -Recurse -Force -ErrorAction SilentlyContinue
+}
+New-Item -ItemType Directory -Path $petStageRoot -Force | Out-Null
+foreach ($part in @("src", "assets", "server", "cloud", "package.json")) {
+  $from = Join-Path $petSource $part
+  if (-not (Test-Path -LiteralPath $from)) { continue }
+  $to = Join-Path $petStageRoot $part
+  if (Test-Path -LiteralPath $from -PathType Container) {
+    Copy-Item -LiteralPath $from -Destination $to -Recurse -Force
+  } else {
+    Copy-Item -LiteralPath $from -Destination $to -Force
+  }
+}
+if (-not (Test-Path -LiteralPath (Join-Path $petStageRoot "src\pet.html") -PathType Leaf)) {
+  throw "Staged pet resources are incomplete: missing $petStageRoot\src\pet.html"
 }
 
 $desktopMainBundle = Join-Path $desktopRoot "out\main\index.js"
@@ -537,20 +819,20 @@ try {
         $bytes = [System.IO.File]::ReadAllBytes($_.FullName)
         $utf8 = [System.Text.Encoding]::UTF8
         $text = $utf8.GetString($bytes)
-        if ($text.Contains("127.0.0.1") -or $text.Contains("120.48.151.202") -or $text.Contains("wangjietech.com") -or $text.Contains("sinnauze.cn")) {
+        if ($text.Contains("127.0.0.1") -or $text.Contains("203.0.113.10") -or $text.Contains("wangjietech.com") -or $text.Contains("sinnauze.cn")) {
           # Tokenize gateway URLs first so later preview host rewrites cannot turn
           # https://api.sinnauze.cn/v1 into https://www.sinnauze.cn/v1.
           $gatewayToken = "__NEWBRAIN_GATEWAY_BASE_URL__"
           $updated = $text.
             Replace("http://127.0.0.1:8790/v1", $gatewayToken).
-            Replace("http://120.48.151.202:8790/v1", $gatewayToken).
+            Replace("http://203.0.113.10:8790/v1", $gatewayToken).
             Replace("https://api.sinnauze.cn/v1", $gatewayToken).
             Replace("https://test.wangjietech.com/v1", $gatewayToken).
             Replace("https://api.wangjietech.com/v1", $gatewayToken).
             Replace("http://test.wangjietech.com/v1", $gatewayToken).
             Replace("http://api.wangjietech.com/v1", $gatewayToken).
             Replace("http://127.0.0.1:3000", $previewUrl).
-            Replace("http://120.48.151.202:3000", $previewUrl).
+            Replace("http://203.0.113.10:3000", $previewUrl).
             Replace("https://www.sinnauze.cn", $previewUrl).
             Replace("https://api.sinnauze.cn", $previewUrl).
             Replace("https://test.wangjietech.com", $previewUrl).
@@ -583,8 +865,7 @@ try {
       if (-not $requireSignature) { $dirArgs += "--config.win.signAndEditExecutable=false" }
       $builderStage = "application"
       $builderLog = Join-Path $builderOut "electron-builder-application.log"
-      & node $electronBuilder @dirArgs 2>&1 | Tee-Object -FilePath $builderLog
-      $lastBuilderExit = $LASTEXITCODE
+      $lastBuilderExit = Invoke-ElectronBuilderLogged -ElectronBuilderJs $electronBuilder -BuilderArgs $dirArgs -LogPath $builderLog
       if ($lastBuilderExit -eq 0) {
         $unpackedRoot = Join-Path $builderOut "win-unpacked"
         $unpackedExe = Join-Path $unpackedRoot "$productName.exe"
@@ -688,8 +969,7 @@ process.stdout.write(asar.extractFile(archive, file));
         if (-not $requireSignature) { $msiArgs += "--config.win.signAndEditExecutable=false" }
         $builderStage = "msi"
         $builderLog = Join-Path $builderOut "electron-builder-msi.log"
-        & node $electronBuilder @msiArgs 2>&1 | Tee-Object -FilePath $builderLog
-        $lastBuilderExit = $LASTEXITCODE
+        $lastBuilderExit = Invoke-ElectronBuilderLogged -ElectronBuilderJs $electronBuilder -BuilderArgs $msiArgs -LogPath $builderLog
         if ($lastBuilderExit -eq 0) {
           $nsisArgs = @("--win", "nsis", "--prepackaged=$unpackedRoot", "--config.directories.output=$builderOutRel", "--config.npmRebuild=false")
           $nsisArgs += "--config.extraMetadata.version=$($desktopPackage.version)"
@@ -697,8 +977,7 @@ process.stdout.write(asar.extractFile(archive, file));
           $builderStage = "nsis"
           $builderLog = Join-Path $builderOut "electron-builder-nsis.log"
           Write-Host "Packaging NSIS setup (electron-builder)..." -ForegroundColor Cyan
-          & node $electronBuilder @nsisArgs 2>&1 | Tee-Object -FilePath $builderLog
-          $lastBuilderExit = $LASTEXITCODE
+          $lastBuilderExit = Invoke-ElectronBuilderLogged -ElectronBuilderJs $electronBuilder -BuilderArgs $nsisArgs -LogPath $builderLog
         }
       }
     } finally {

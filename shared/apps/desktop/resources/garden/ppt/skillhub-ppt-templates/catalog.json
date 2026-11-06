@@ -1,0 +1,2318 @@
+{
+  "version": 1,
+  "skillhub": "ppt-template-gallery",
+  "skillName": "ppt-writing-team",
+  "generatedAt": "2026-11-02",
+  "templates": [
+    {
+      "id": "dashi-ppt/theme01",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme01",
+      "name": "轻拟态风",
+      "mood": "轻拟态风",
+      "audience": "创业团队、产品经理、销售顾问",
+      "scenario": "产品介绍、企业汇报、方案说明",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme01。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#F4F7FB",
+      "ink": "#1B2430",
+      "accent": "#5B8DEF",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme01/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme01/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme01/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme01/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme02",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme02",
+      "name": "炫光紫绿风",
+      "mood": "炫光紫绿风",
+      "audience": "科技公司创始人、技术负责人",
+      "scenario": "科技发布会、AI/自动驾驶/机器人",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme02。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#0B0618",
+      "ink": "#EDE9FE",
+      "accent": "#A78BFA",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme02/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme02/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme02/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme02/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme03",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme03",
+      "name": "深浅代码风",
+      "mood": "深浅代码风",
+      "audience": "工程师、技术管理者",
+      "scenario": "技术方案、开发者大会",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme03。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#0D1117",
+      "ink": "#C9D1D9",
+      "accent": "#58A6FF",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme03/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme03/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme03/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme03/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme04",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme04",
+      "name": "玻璃糖果风",
+      "mood": "玻璃糖果风",
+      "audience": "品牌团队、设计师",
+      "scenario": "年轻化品牌、消费产品",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme04。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#FFF1F7",
+      "ink": "#3B1F2B",
+      "accent": "#F472B6",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme04/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme04/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme04/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme04/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme05",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme05",
+      "name": "色谱图表风",
+      "mood": "色谱图表风",
+      "audience": "数据分析师、咨询顾问",
+      "scenario": "数据报告、市场分析",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme05。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#F8FAFC",
+      "ink": "#0F172A",
+      "accent": "#0EA5E9",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme05/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme05/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme05/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme05/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme06",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme06",
+      "name": "深色图谱风",
+      "mood": "深色图谱风",
+      "audience": "战略团队、投资人",
+      "scenario": "高密度数据、战略分析",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme06。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#0B1220",
+      "ink": "#E2E8F0",
+      "accent": "#38BDF8",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme06/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme06/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme06/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme06/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme07",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme07",
+      "name": "冷白调研风",
+      "mood": "冷白调研风",
+      "audience": "研究机构、咨询团队",
+      "scenario": "调研报告、白皮书",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme07。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#F7F8F4",
+      "ink": "#1A2E1F",
+      "accent": "#86D62B",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme07/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme07/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme07/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme07/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme08",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme08",
+      "name": "黑金实验风",
+      "mood": "黑金实验风",
+      "audience": "高端品牌、创意总监",
+      "scenario": "高端发布、品牌提案",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme08。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#111111",
+      "ink": "#F5E6C8",
+      "accent": "#D4AF37",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme08/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme08/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme08/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme08/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme09",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme09",
+      "name": "深蓝杂志风",
+      "mood": "深蓝杂志风",
+      "audience": "公关团队、媒体编辑",
+      "scenario": "品牌故事、人物访谈",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme09。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#0A1628",
+      "ink": "#F1EFEA",
+      "accent": "#3B82F6",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme09/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme09/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme09/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme09/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme10",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme10",
+      "name": "金色指数风",
+      "mood": "金色指数风",
+      "audience": "投资机构、金融分析师",
+      "scenario": "金融数据、投资报告",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme10。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#1A1408",
+      "ink": "#F5E6C8",
+      "accent": "#C9A227",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme10/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme10/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme10/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme10/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme11",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme11",
+      "name": "高能增长风",
+      "mood": "高能增长风",
+      "audience": "创业者、增长团队",
+      "scenario": "增长复盘、商业计划",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme11。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#0F172A",
+      "ink": "#F8FAFC",
+      "accent": "#F97316",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme11/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme11/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme11/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme11/prompt.md"
+    },
+    {
+      "id": "dashi-ppt/theme12",
+      "pack": "dashi-ppt",
+      "packLabel": "大师PPT",
+      "slug": "theme12",
+      "name": "声波霓虹风",
+      "mood": "声波霓虹风",
+      "audience": "娱乐品牌、活动策划",
+      "scenario": "音乐娱乐、潮流活动",
+      "canvasThemeId": "workplace",
+      "skillHint": "themePack 必须为 theme12。锁模板填文案，三个 layout 方案结构指纹必须不同。",
+      "surface": "#120018",
+      "ink": "#F5F3FF",
+      "accent": "#E879F9",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/dashi-ppt--theme12/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/dashi-ppt--theme12/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/dashi-ppt--theme12/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/dashi-ppt--theme12/prompt.md"
+    },
+    {
+      "id": "frontend-slides/8-bit-orbit",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "8-bit-orbit",
+      "name": "8 Bit Orbit",
+      "mood": "Pixel-art neon arcade aesthetic on a deep navy void.",
+      "audience": "Anything that should feel like a CRT screen at 2am: cyberpunk, gaming, web3, indie dev tools, hackathon demos. Just as good for a tech talk that wants to lean into nostalgic-digital craft, a synthwave brand deck, or a creative review that wants to feel like a console.",
+      "scenario": "Pixel-art neon arcade aesthetic on a deep navy void.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/8-bit-orbit/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#0A0E27",
+      "ink": "#FFFFFF",
+      "accent": "#0F1B3D",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--8-bit-orbit/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--8-bit-orbit/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--8-bit-orbit/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--8-bit-orbit/prompt.md"
+    },
+    {
+      "id": "frontend-slides/biennale-yellow",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "biennale-yellow",
+      "name": "Biennale Yellow",
+      "mood": "Solar yellow on warm parchment with deep indigo serif and atmospheric sun-glow gradients.",
+      "audience": "Anything that should feel like an art-biennale poster or a museum's annual programme: exhibition decks, arts-institution announcements, design conference brochures, curatorial pitches, literary publications, studio retrospectives. Equally good for any deck wanting Dutch-editorial atmosphere with an unmistakable single-color signature.",
+      "scenario": "Solar yellow on warm parchment with deep indigo serif and atmospheric sun-glow gradients.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/biennale-yellow/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F8F39B",
+      "ink": "#1B2566",
+      "accent": "#F1EE2E",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--biennale-yellow/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--biennale-yellow/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--biennale-yellow/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--biennale-yellow/prompt.md"
+    },
+    {
+      "id": "frontend-slides/block-frame",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "block-frame",
+      "name": "Block Frame",
+      "mood": "Neobrutalist deck with pastel-neon color blocks and chunky black borders.",
+      "audience": "Anything that should feel pop-graphic and design-led: indie SaaS launches, agency credentials, creative reviews, brand redesigns. Also a strong unexpected pick for tech, finance, or research when the speaker wants to land as confident and contemporary rather than buttoned-up.",
+      "scenario": "Neobrutalist deck with pastel-neon color blocks and chunky black borders.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/block-frame/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#000000",
+      "ink": "#FFFFFF",
+      "accent": "#F7CB46",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--block-frame/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--block-frame/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--block-frame/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--block-frame/prompt.md"
+    },
+    {
+      "id": "frontend-slides/blue-professional",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "blue-professional",
+      "name": "Blue Professional",
+      "mood": "Cream paper background with electric cobalt blue accents; clean modern professional.",
+      "audience": "Anything that should feel modern-considered and lightly authoritative: B2B SaaS pitches, consulting deliverables, advisory updates, investor reports. Also a clean, tasteful choice whenever you want to read as professional without going stiff — research synthesis, internal reviews, brand work for service businesses.",
+      "scenario": "Cream paper background with electric cobalt blue accents; clean modern professional.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/blue-professional/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#FDFAE7",
+      "ink": "#111111",
+      "accent": "#059669",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--blue-professional/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--blue-professional/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--blue-professional/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--blue-professional/prompt.md"
+    },
+    {
+      "id": "frontend-slides/bold-poster",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "bold-poster",
+      "name": "Bold Poster",
+      "mood": "Editorial poster aesthetic with massive Shrikhand display and a single fire-engine red accent.",
+      "audience": "Anything that should land like a magazine cover: brand manifestos, founder vision decks, editorial / cultural pitches, creative reviews. Excellent any time you want a few words to feel like a poster — including unexpected fits like a tech keynote or a finance manifesto that wants to be quotable.",
+      "scenario": "Editorial poster aesthetic with massive Shrikhand display and a single fire-engine red accent.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/bold-poster/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#1C1410",
+      "ink": "#FFFFFF",
+      "accent": "#D8000F",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--bold-poster/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--bold-poster/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--bold-poster/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--bold-poster/prompt.md"
+    },
+    {
+      "id": "frontend-slides/broadside",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "broadside",
+      "name": "Broadside",
+      "mood": "Dark editorial canvas with a single fire orange accent and bilingual Latin/Chinese type stack.",
+      "audience": "Anything that should land like a broadside newspaper headline: brand manifestos, magazine and cultural pitches, design talks, bilingual EN/CN decks, founder vision statements. Also a striking pick for tech, research, or business decks that want a dramatic single-accent editorial feel.",
+      "scenario": "Dark editorial canvas with a single fire orange accent and bilingual Latin/Chinese type stack.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/broadside/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#111111",
+      "ink": "#F0ECE5",
+      "accent": "#E85D26",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--broadside/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--broadside/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--broadside/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--broadside/prompt.md"
+    },
+    {
+      "id": "frontend-slides/capsule",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "capsule",
+      "name": "Capsule",
+      "mood": "Modular pill-shaped cards on warm bone with a full pastel-pop palette.",
+      "audience": "Anything that should feel modular, modern, and a little Y2K: lifestyle brands, creator portfolios, DTC launches, beauty / wellness, agency credentials. Also fun for a playful tech demo or a research deck that wants pop-art clarity instead of gravitas.",
+      "scenario": "Modular pill-shaped cards on warm bone with a full pastel-pop palette.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/capsule/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#FFFFFF",
+      "ink": "#1A1A1A",
+      "accent": "#E85D4E",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--capsule/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--capsule/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--capsule/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--capsule/prompt.md"
+    },
+    {
+      "id": "frontend-slides/cartesian",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "cartesian",
+      "name": "Cartesian",
+      "mood": "Quiet warm-neutral palette with classical Playfair serifs; tasteful and unhurried.",
+      "audience": "Anything that should feel quiet, considered, and grown-up: investment theses, white papers, advisory work, longform research, gallery / cultural decks. Also a strong choice for editorial features, founder reflections, or any deck where restraint is the message — including across tech and finance.",
+      "scenario": "Quiet warm-neutral palette with classical Playfair serifs; tasteful and unhurried.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/cartesian/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#EDE8E0",
+      "ink": "#1A1A1A",
+      "accent": "#8A8178",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--cartesian/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--cartesian/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--cartesian/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--cartesian/prompt.md"
+    },
+    {
+      "id": "frontend-slides/cobalt-grid",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "cobalt-grid",
+      "name": "Cobalt Grid",
+      "mood": "Electric cobalt serifs on a graph-paper canvas, anchored by stair-stepped pixel-glitch decorations and slim hairline rules.",
+      "audience": "Anything that should feel like a quietly serious design / research bulletin, art publication, or curated trend report. Strong for studio annuals, agency capabilities decks, design-research publications, architecture / art / academic decks, and any deck wanting one strict accent colour and a printed-ledger calmness rather than corporate polish.",
+      "scenario": "Electric cobalt serifs on a graph-paper canvas, anchored by stair-stepped pixel-glitch decorations and slim hairline rules.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/cobalt-grid/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F0EBDE",
+      "ink": "#1F2BE0",
+      "accent": "#1F2BE0",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--cobalt-grid/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--cobalt-grid/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--cobalt-grid/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--cobalt-grid/prompt.md"
+    },
+    {
+      "id": "frontend-slides/coral",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "coral",
+      "name": "Coral",
+      "mood": "Cream and coral on near-black, set in oversized Bebas Neue.",
+      "audience": "Anything that should feel warm-graphic and editorial: fashion, beauty, fitness, F&B, lifestyle brands, agency credentials. Just as strong for a creator portfolio, a manifesto, or a tech / research deck that wants warmth and a single bold accent instead of corporate cool.",
+      "scenario": "Cream and coral on near-black, set in oversized Bebas Neue.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/coral/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#1A1A1A",
+      "ink": "#FFFFFF",
+      "accent": "#D44A4A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--coral/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--coral/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--coral/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--coral/prompt.md"
+    },
+    {
+      "id": "frontend-slides/creative-mode",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "creative-mode",
+      "name": "Creative Mode",
+      "mood": "Cream paper canvas with confident multi-color (green, pink, orange, yellow) accents and Archivo Black display.",
+      "audience": "Anything that should feel design-led and confident: creative agency pitches, design studio decks, ad shop credentials, brand creative reviews, art-direction reviews. Also a great unexpected pick for a tech talk, research findings, or finance review when the speaker wants to lead with taste rather than convention.",
+      "scenario": "Cream paper canvas with confident multi-color (green, pink, orange, yellow) accents and Archivo Black display.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/creative-mode/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#0F0F0F",
+      "ink": "#EFE9D9",
+      "accent": "#136636",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--creative-mode/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--creative-mode/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--creative-mode/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--creative-mode/prompt.md"
+    },
+    {
+      "id": "frontend-slides/daisy-days",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "daisy-days",
+      "name": "Daisy Days",
+      "mood": "Cheerful pastel deck with hand-drawn daisies, stars, and rainbows. Friendly, soft, and warm.",
+      "audience": "Anything that should feel friendly, soft, and joyful: educational content, kids and family, wellness programs, community workshops, creator portfolios for craft / illustration. Also lovely for an unexpected playful internal kickoff, a wedding planning deck, or any moment where warmth is the message — including across tech or business contexts.",
+      "scenario": "Cheerful pastel deck with hand-drawn daisies, stars, and rainbows. Friendly, soft, and warm.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/daisy-days/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F5F0E6",
+      "ink": "#D4A5E8",
+      "accent": "#FDE68A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--daisy-days/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--daisy-days/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--daisy-days/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--daisy-days/prompt.md"
+    },
+    {
+      "id": "frontend-slides/editorial-forest",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "editorial-forest",
+      "name": "Editorial Forest",
+      "mood": "Forest green, dusty pink, and warm cream meet Source Serif 4 in a quiet, intentional quarterly-review deck.",
+      "audience": "Anything that should feel like a considered editorial — quarterly reviews, internal readouts, studio updates, creative-agency presentations. Equally good for any deck that wants to feel warm and unhurried rather than corporate, including research recaps, book or program announcements, and team retrospectives.",
+      "scenario": "Forest green, dusty pink, and warm cream meet Source Serif 4 in a quiet, intentional quarterly-review deck.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/editorial-forest/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#1A1A17",
+      "ink": "#EFE7D4",
+      "accent": "#2E4A2A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--editorial-forest/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--editorial-forest/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--editorial-forest/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--editorial-forest/prompt.md"
+    },
+    {
+      "id": "frontend-slides/editorial-tri-tone",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "editorial-tri-tone",
+      "name": "Editorial Tri Tone",
+      "mood": "Three-color editorial system: dusty pink, mustard cream, and deep burgundy, set in Bricolage + Instrument Serif.",
+      "audience": "Anything that should feel like a fashion-magazine spread: editorial pitches, fashion brand decks, lifestyle media, art direction reviews. Equally good for any deck — including tech, research, or business — that wants tri-tone discipline and serif/sans contrast instead of the usual neutrals.",
+      "scenario": "Three-color editorial system: dusty pink, mustard cream, and deep burgundy, set in Bricolage + Instrument Serif.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/editorial-tri-tone/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F2D86A",
+      "ink": "#7A1F35",
+      "accent": "#7A1F35",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--editorial-tri-tone/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--editorial-tri-tone/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--editorial-tri-tone/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--editorial-tri-tone/prompt.md"
+    },
+    {
+      "id": "frontend-slides/emerald-editorial",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "emerald-editorial",
+      "name": "Emerald Editorial",
+      "mood": "A magazine-cover business deck: emerald + navy + paper, double-rule masthead ornaments, and a bold Bodoni-style display serif.",
+      "audience": "Anything that should feel like the front of a serious magazine, including but not limited to leadership readouts, planning-office reviews, and strategy briefings. The double-rule masthead ornament gives it editorial gravitas without making it stiff — also a great unexpected pick for product launches or research recaps that want to feel considered rather than corporate.",
+      "scenario": "A magazine-cover business deck: emerald + navy + paper, double-rule masthead ornaments, and a bold Bodoni-style display serif.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/emerald-editorial/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F1E9D6",
+      "ink": "#0F1A5C",
+      "accent": "#0F1A5C",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--emerald-editorial/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--emerald-editorial/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--emerald-editorial/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--emerald-editorial/prompt.md"
+    },
+    {
+      "id": "frontend-slides/grove",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "grove",
+      "name": "Grove",
+      "mood": "Forest-green canvas with cream type, classical Playfair serifs, and a single rust accent.",
+      "audience": "Anything that should feel organic, considered, and grown-up: sustainability and wellness brands, outdoor / nature products, wineries and restaurants, literary or arts decks, advisory deliverables, bilingual EN/CN reports. Also a calm, distinctive choice for tech, research, or business decks that want patience over urgency.",
+      "scenario": "Forest-green canvas with cream type, classical Playfair serifs, and a single rust accent.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/grove/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#E8E4D6",
+      "ink": "#192B1B",
+      "accent": "#C8524A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--grove/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--grove/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--grove/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--grove/prompt.md"
+    },
+    {
+      "id": "frontend-slides/long-table",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "long-table",
+      "name": "Long Table",
+      "mood": "Warm cream and rust-red supper-club aesthetic with bold uppercase grotesk headlines, Fraunces serifs, and pill-shaped outlined buttons.",
+      "audience": "Anything that should feel like a warm, intimate, modern hospitality / community brand: supper clubs, dinner series, small restaurants, creative-studio events, membership pitches, lifestyle and wine brands. Equally good for any deck wanting a single warm accent colour, mixed-weight typography, and a social-media-aware modern-editorial voice.",
+      "scenario": "Warm cream and rust-red supper-club aesthetic with bold uppercase grotesk headlines, Fraunces serifs, and pill-shaped outlined buttons.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/long-table/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#FAF1E2",
+      "ink": "#8E2D1F",
+      "accent": "#8E2D1F",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--long-table/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--long-table/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--long-table/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--long-table/prompt.md"
+    },
+    {
+      "id": "frontend-slides/mat",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "mat",
+      "name": "Mat",
+      "mood": "Dark sage canvas with bone paper and burnt-orange accent; mid-century modern with wood undertones.",
+      "audience": "Anything that should feel mid-century, tactile, and intentional: design studio credentials, architecture / interior brands, ceramics / craft / furniture, advisory decks. Also a warm, distinctive choice for tech, research, or business decks that want a considered analog feel instead of digital-cool.",
+      "scenario": "Dark sage canvas with bone paper and burnt-orange accent; mid-century modern with wood undertones.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/mat/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#1E2820",
+      "ink": "#F0E8D2",
+      "accent": "#C07030",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--mat/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--mat/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--mat/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--mat/prompt.md"
+    },
+    {
+      "id": "frontend-slides/monochrome",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "monochrome",
+      "name": "Monochrome",
+      "mood": "Ivory ledger paper with all-black type; Lora serif headlines, Jost body, no color at all.",
+      "audience": "Anything that should feel like a hand-typeset ledger: user research synthesis, white papers, longform reports, academic and policy briefs, advisory deliverables, bilingual EN/CN reports. Equally good for tech, design, or brand decks that want their words to be the only thing on the page.",
+      "scenario": "Ivory ledger paper with all-black type; Lora serif headlines, Jost body, no color at all.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/monochrome/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#1A1A16",
+      "ink": "#FAFADF",
+      "accent": "#FAFADF",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--monochrome/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--monochrome/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--monochrome/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--monochrome/prompt.md"
+    },
+    {
+      "id": "frontend-slides/neo-grid-bold",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "neo-grid-bold",
+      "name": "Neo Grid Bold",
+      "mood": "Editorial neo-brutalism with a single neon yellow accent on off-white paper.",
+      "audience": "Anything that should feel confident and editorial-graphic: design-led pitches, brand work, founder talks, conference keynotes. Excellent for stat-heavy slides, comparisons, and process flows. Just as strong for tech, research, or finance when the speaker wants to read as design-led rather than corporate.",
+      "scenario": "Editorial neo-brutalism with a single neon yellow accent on off-white paper.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/neo-grid-bold/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F5F4EF",
+      "ink": "#0A0A0A",
+      "accent": "#E6FF3D",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--neo-grid-bold/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--neo-grid-bold/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--neo-grid-bold/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--neo-grid-bold/prompt.md"
+    },
+    {
+      "id": "frontend-slides/peoples-platform",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "peoples-platform",
+      "name": "Peoples Platform",
+      "mood": "Activist poster energy: blue, orange, red on cream, with Alfa Slab + Caveat Brush.",
+      "audience": "Anything that should feel honest, loud, and graphic: cultural commentary, manifestos, civic and community decks, design talks, campaign pitches. Excellent for founder-vision moments, mission statements, or any deck — including across industries — that wants protest-poster energy instead of corporate polish.",
+      "scenario": "Activist poster energy: blue, orange, red on cream, with Alfa Slab + Caveat Brush.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/peoples-platform/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F5F2EA",
+      "ink": "#1B1BB0",
+      "accent": "#E89321",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--peoples-platform/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--peoples-platform/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--peoples-platform/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--peoples-platform/prompt.md"
+    },
+    {
+      "id": "frontend-slides/pin-and-paper",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "pin-and-paper",
+      "name": "Pin And Paper",
+      "mood": "Yellow paper with safety-pin illustrations, ink-blue handwritten Caveat, paper-grain texture.",
+      "audience": "Anything that should feel hand-crafted, warm, and literary: qualitative research findings, founder reflections, longform brand stories, workshop debriefs. The signature safety-pin illustrations and paper-grain texture make it especially good for any deck — including tech or business — that wants personality and warmth over polish.",
+      "scenario": "Yellow paper with safety-pin illustrations, ink-blue handwritten Caveat, paper-grain texture.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/pin-and-paper/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F8F1D6",
+      "ink": "#1F3A8A",
+      "accent": "#1F3A8A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--pin-and-paper/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--pin-and-paper/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--pin-and-paper/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--pin-and-paper/prompt.md"
+    },
+    {
+      "id": "frontend-slides/pink-script",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "pink-script",
+      "name": "Pink Script",
+      "mood": "Black canvas, hot pink accent, pearl-cream paper, Instrument Serif headlines: late-night editorial luxury.",
+      "audience": "Anything that should feel nocturnal, intentional, and a little luxe: fashion brand decks, creator personal brands, after-hours / nightlife / spirits launches, luxury product reveals, editorial features. Also a striking unexpected pick for a tech keynote, research synthesis, or business pitch that wants to land with magnetic confidence.",
+      "scenario": "Black canvas, hot pink accent, pearl-cream paper, Instrument Serif headlines: late-night editorial luxury.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/pink-script/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#060507",
+      "ink": "#F5EDF1",
+      "accent": "#B81D67",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--pink-script/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--pink-script/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--pink-script/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--pink-script/prompt.md"
+    },
+    {
+      "id": "frontend-slides/playful",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "playful",
+      "name": "Playful",
+      "mood": "Sun-warm peach background with Syne display: a friendly indie launch deck.",
+      "audience": "Anything that should feel warm, indie, and approachable: creator portfolios, indie product launches, lifestyle brands, small-business pitches, newsletter / community decks. Also welcoming for any deck — including tech or research — that wants to feel friendly and human rather than corporate.",
+      "scenario": "Sun-warm peach background with Syne display: a friendly indie launch deck.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/playful/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F7DEC6",
+      "ink": "#1A1A1A",
+      "accent": "#E8B88E",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--playful/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--playful/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--playful/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--playful/prompt.md"
+    },
+    {
+      "id": "frontend-slides/raw-grid",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "raw-grid",
+      "name": "Raw Grid",
+      "mood": "Neo-brutalist deck with thick borders, offset shadows, and a pink/sage/ink palette.",
+      "audience": "Anything that should feel direct and graphic-confident: founder pitches, accelerator demos, brand decks, indie launches, creator portfolios. Strong for stat slides, comparison tables, and process flows. Equally good for tech, research, or finance when the speaker wants the deck to feel scrappy-confident rather than buttoned-up.",
+      "scenario": "Neo-brutalist deck with thick borders, offset shadows, and a pink/sage/ink palette.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/raw-grid/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#0A0A0A",
+      "ink": "#FFFFFF",
+      "accent": "#F2D4CF",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--raw-grid/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--raw-grid/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--raw-grid/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--raw-grid/prompt.md"
+    },
+    {
+      "id": "frontend-slides/retro-windows",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "retro-windows",
+      "name": "Retro Windows",
+      "mood": "Windows 95 chrome: gray title bars, MS Sans Serif, pixel typography, full nostalgia.",
+      "audience": "Anything that should feel knowingly nostalgic: retro gaming, Y2K-aesthetic brands, creator portfolios with a 90s vibe, tech-history talks, deliberately tongue-in-cheek decks. A great choice anywhere a playful retro reference is the entire point.",
+      "scenario": "Windows 95 chrome: gray title bars, MS Sans Serif, pixel typography, full nostalgia.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/retro-windows/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#000000",
+      "ink": "#FFFFFF",
+      "accent": "#0000A0",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--retro-windows/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--retro-windows/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--retro-windows/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--retro-windows/prompt.md"
+    },
+    {
+      "id": "frontend-slides/retro-zine",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "retro-zine",
+      "name": "Retro Zine",
+      "mood": "Beige paper with green accent and Bebas Neue + Caveat: a riso-printed zine in HTML form.",
+      "audience": "Anything that should feel printed, lo-fi, and crafted: indie zines and publications, music / arts brands, creator portfolios, small-batch craft launches, community decks. Also a great underdog choice for tech, research, or business decks that want a riso-print warmth instead of digital polish.",
+      "scenario": "Beige paper with green accent and Bebas Neue + Caveat: a riso-printed zine in HTML form.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/retro-zine/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#1A1A1A",
+      "ink": "#F4EFE6",
+      "accent": "#00A85D",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--retro-zine/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--retro-zine/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--retro-zine/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--retro-zine/prompt.md"
+    },
+    {
+      "id": "frontend-slides/sakura-chroma",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "sakura-chroma",
+      "name": "Sakura Chroma",
+      "mood": "Vintage Japanese cassette-package aesthetic: cream paper, diagonal rainbow ribbons, condensed bold type, JIS-style spec checkboxes.",
+      "audience": "Anything that should feel like a vintage Japanese cassette package or a TDK / Sony / Sakura Color product catalogue: indie hardware brand decks, music-label release schedules, analog studio retrospectives, zine and magazine pitches, kawaii-tech product launches, creative-studio annual reports. Equally good for any deck wanting bold colour, condensed display type, and a tactile printed-product personality.",
+      "scenario": "Vintage Japanese cassette-package aesthetic: cream paper, diagonal rainbow ribbons, condensed bold type, JIS-style spec checkboxes.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/sakura-chroma/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F1E6CB",
+      "ink": "#3A2516",
+      "accent": "#E5392A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--sakura-chroma/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--sakura-chroma/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--sakura-chroma/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--sakura-chroma/prompt.md"
+    },
+    {
+      "id": "frontend-slides/scatterbrain",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "scatterbrain",
+      "name": "Scatterbrain",
+      "mood": "Post-it inspired: pastel sticky notes, Caveat handwriting, Shrikhand and Zilla Slab type stack.",
+      "audience": "Anything that should feel like a designer's whiteboard: brainstorms, workshops, creative-agency credentials, design-thinking sessions, ideation pitches, art-direction reviews. Equally fun for any deck — including tech, research, or business — that wants to read as in-progress thinking rather than polished conclusions.",
+      "scenario": "Post-it inspired: pastel sticky notes, Caveat handwriting, Shrikhand and Zilla Slab type stack.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/scatterbrain/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#B2F2BB",
+      "ink": "#FF9F9F",
+      "accent": "#FFD43B",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--scatterbrain/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--scatterbrain/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--scatterbrain/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--scatterbrain/prompt.md"
+    },
+    {
+      "id": "frontend-slides/signal",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "signal",
+      "name": "Signal",
+      "mood": "Deep navy canvas with bone paper and a single muted-gold accent; institutional with quiet weight.",
+      "audience": "Anything that should feel weighty, considered, and credibly institutional: investor decks, board presentations, consulting deliverables, legal / policy briefs, advisory pitches. Also a strong choice for tech, research, or brand work that wants to read as quietly authoritative rather than loud.",
+      "scenario": "Deep navy canvas with bone paper and a single muted-gold accent; institutional with quiet weight.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/signal/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#1A2030",
+      "ink": "#F0ECE3",
+      "accent": "#1C2644",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--signal/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--signal/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--signal/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--signal/prompt.md"
+    },
+    {
+      "id": "frontend-slides/soft-editorial",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "soft-editorial",
+      "name": "Soft Editorial",
+      "mood": "Cormorant Garamond serif on warm paper with sage, blush, and lemon accents.",
+      "audience": "Anything that should feel literary, elegant, and unhurried: editorial features, longform brand stories, gallery / museum decks, advisory deliverables, wedding / lifestyle media, founder essays. Equally good for tech, research, or business decks that want a Sunday-supplement warmth instead of corporate polish.",
+      "scenario": "Cormorant Garamond serif on warm paper with sage, blush, and lemon accents.",
+      "canvasThemeId": "magazine",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/soft-editorial/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#F2EEDF",
+      "ink": "#2A241B",
+      "accent": "#D6DD63",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--soft-editorial/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--soft-editorial/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--soft-editorial/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--soft-editorial/prompt.md"
+    },
+    {
+      "id": "frontend-slides/stencil-tablet",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "stencil-tablet",
+      "name": "Stencil Tablet",
+      "mood": "Bone paper with stencil-cut headlines and a six-color earth palette: archaeology meets brand.",
+      "audience": "Anything that should feel archival, tactile, and weighty-graphic: museum and cultural-institution decks, art / architecture brands, longform research, heritage and craft brands, manifestos. A great choice anytime — including across tech and business — when you want the deck to feel like a field manual rather than a slide deck.",
+      "scenario": "Bone paper with stencil-cut headlines and a six-color earth palette: archaeology meets brand.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/stencil-tablet/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#000000",
+      "ink": "#F4EFE0",
+      "accent": "#EE7A2E",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--stencil-tablet/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--stencil-tablet/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--stencil-tablet/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--stencil-tablet/prompt.md"
+    },
+    {
+      "id": "frontend-slides/studio",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "studio",
+      "name": "Studio",
+      "mood": "Black canvas with electric-yellow type; high-voltage design studio aesthetic.",
+      "audience": "Anything that should feel electric and design-led: studio credentials, creative agency pitches, brand showcases, art-direction reviews, fashion / sneaker brand work. Also a striking unexpected choice for tech, research, or business decks where the speaker wants the deck to *be* a brand statement.",
+      "scenario": "Black canvas with electric-yellow type; high-voltage design studio aesthetic.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/studio/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#1C1C1C",
+      "ink": "#F5D200",
+      "accent": "#F5D200",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--studio/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--studio/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--studio/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--studio/prompt.md"
+    },
+    {
+      "id": "frontend-slides/vellum",
+      "pack": "frontend-slides",
+      "packLabel": "网页幻灯片",
+      "slug": "vellum",
+      "name": "Vellum",
+      "mood": "Deep navy canvas with warm-yellow Cormorant serifs and a single dusty teal accent. A quiet, scholarly aesthetic.",
+      "audience": "Anything that should feel scholarly, literary, and quietly intelligent: research synthesis, white papers, academic and policy briefs, advisory deliverables, longform editorial pieces, founder reflections. Equally strong for any deck — including tech, business, or creator work — that wants a calm, considered atmosphere instead of energetic visuals.",
+      "scenario": "Deep navy canvas with warm-yellow Cormorant serifs and a single dusty teal accent. A quiet, scholarly aesthetic.",
+      "canvasThemeId": "workplace",
+      "skillHint": "读取 frontend-slides/bold-template-pack/templates/vellum/design.md 全文后再生成。固定 1920×1080 舞台。先用 preview.md 出封面预览，用户确认该模板后才读 design.md。",
+      "surface": "#1F2858",
+      "ink": "#F5E168",
+      "accent": "#F5E168",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/frontend-slides--vellum/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/frontend-slides--vellum/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/frontend-slides--vellum/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/frontend-slides--vellum/prompt.md"
+    },
+    {
+      "id": "guizang-ppt-skill/magazine-ink",
+      "pack": "guizang-ppt-skill",
+      "packLabel": "归藏杂志",
+      "slug": "magazine-ink",
+      "name": "归藏 · 墨水经典",
+      "mood": "电子杂志 × 电子墨水",
+      "audience": "通用分享、商业发布",
+      "scenario": "电子杂志 × 电子墨水",
+      "canvasThemeId": "magazine",
+      "skillHint": "使用 assets/template.html 与 references/themes.md，整套替换 :root 的 ink/paper，一份 deck 只用这一套。",
+      "surface": "#F1EFEA",
+      "ink": "#0A0A0B",
+      "accent": "#18181A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/guizang-ppt-skill--magazine-ink/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/guizang-ppt-skill--magazine-ink/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/guizang-ppt-skill--magazine-ink/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/guizang-ppt-skill--magazine-ink/prompt.md"
+    },
+    {
+      "id": "guizang-ppt-skill/magazine-indigo",
+      "pack": "guizang-ppt-skill",
+      "packLabel": "归藏杂志",
+      "slug": "magazine-indigo",
+      "name": "归藏 · 靛蓝瓷",
+      "mood": "深靛蓝 + 瓷白",
+      "audience": "科技、研究、数据",
+      "scenario": "深靛蓝 + 瓷白",
+      "canvasThemeId": "magazine",
+      "skillHint": "使用 assets/template.html 与 references/themes.md，整套替换 :root 的 ink/paper，一份 deck 只用这一套。",
+      "surface": "#F1F3F5",
+      "ink": "#0A1F3D",
+      "accent": "#152A4A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/guizang-ppt-skill--magazine-indigo/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/guizang-ppt-skill--magazine-indigo/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/guizang-ppt-skill--magazine-indigo/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/guizang-ppt-skill--magazine-indigo/prompt.md"
+    },
+    {
+      "id": "guizang-ppt-skill/magazine-forest",
+      "pack": "guizang-ppt-skill",
+      "packLabel": "归藏杂志",
+      "slug": "magazine-forest",
+      "name": "归藏 · 森林墨",
+      "mood": "深森林绿 + 象牙",
+      "audience": "自然、文化、非虚构",
+      "scenario": "深森林绿 + 象牙",
+      "canvasThemeId": "magazine",
+      "skillHint": "使用 assets/template.html 与 references/themes.md，整套替换 :root 的 ink/paper，一份 deck 只用这一套。",
+      "surface": "#F5F1E8",
+      "ink": "#1A2E1F",
+      "accent": "#253D2C",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/guizang-ppt-skill--magazine-forest/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/guizang-ppt-skill--magazine-forest/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/guizang-ppt-skill--magazine-forest/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/guizang-ppt-skill--magazine-forest/prompt.md"
+    },
+    {
+      "id": "guizang-ppt-skill/magazine-kraft",
+      "pack": "guizang-ppt-skill",
+      "packLabel": "归藏杂志",
+      "slug": "magazine-kraft",
+      "name": "归藏 · 牛皮纸",
+      "mood": "深棕 + 暖米",
+      "audience": "人文、阅读、手作品牌",
+      "scenario": "深棕 + 暖米",
+      "canvasThemeId": "magazine",
+      "skillHint": "使用 assets/template.html 与 references/themes.md，整套替换 :root 的 ink/paper，一份 deck 只用这一套。",
+      "surface": "#EEDFC7",
+      "ink": "#2A1E13",
+      "accent": "#3A2A1D",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/guizang-ppt-skill--magazine-kraft/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/guizang-ppt-skill--magazine-kraft/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/guizang-ppt-skill--magazine-kraft/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/guizang-ppt-skill--magazine-kraft/prompt.md"
+    },
+    {
+      "id": "guizang-ppt-skill/magazine-dune",
+      "pack": "guizang-ppt-skill",
+      "packLabel": "归藏杂志",
+      "slug": "magazine-dune",
+      "name": "归藏 · 沙丘",
+      "mood": "炭灰 + 沙色",
+      "audience": "艺术、设计、时尚",
+      "scenario": "炭灰 + 沙色",
+      "canvasThemeId": "magazine",
+      "skillHint": "使用 assets/template.html 与 references/themes.md，整套替换 :root 的 ink/paper，一份 deck 只用这一套。",
+      "surface": "#F0E6D2",
+      "ink": "#1F1A14",
+      "accent": "#2D2620",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/guizang-ppt-skill--magazine-dune/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/guizang-ppt-skill--magazine-dune/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/guizang-ppt-skill--magazine-dune/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/guizang-ppt-skill--magazine-dune/prompt.md"
+    },
+    {
+      "id": "guizang-ppt-skill/swiss-ikb",
+      "pack": "guizang-ppt-skill",
+      "packLabel": "归藏瑞士",
+      "slug": "swiss-ikb",
+      "name": "归藏瑞士 · 克莱因蓝",
+      "mood": "白底 + IKB 单一锚点色",
+      "audience": "商业、科技、设计",
+      "scenario": "白底 + IKB 单一锚点色",
+      "canvasThemeId": "swiss",
+      "skillHint": "使用 assets/template-swiss.html 与 references/themes-swiss.md，整套替换 :root 主题色，单一 accent，禁止渐变圆角阴影。",
+      "surface": "#FAFAF8",
+      "ink": "#0A0A0A",
+      "accent": "#002FA7",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/guizang-ppt-skill--swiss-ikb/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/guizang-ppt-skill--swiss-ikb/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/guizang-ppt-skill--swiss-ikb/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/guizang-ppt-skill--swiss-ikb/prompt.md"
+    },
+    {
+      "id": "guizang-ppt-skill/swiss-lemon",
+      "pack": "guizang-ppt-skill",
+      "packLabel": "归藏瑞士",
+      "slug": "swiss-lemon",
+      "name": "归藏瑞士 · 柠檬黄",
+      "mood": "浅米白 + 镉黄",
+      "audience": "零售、活力、消费品",
+      "scenario": "浅米白 + 镉黄",
+      "canvasThemeId": "swiss",
+      "skillHint": "使用 assets/template-swiss.html 与 references/themes-swiss.md，整套替换 :root 主题色，单一 accent，禁止渐变圆角阴影。",
+      "surface": "#FAFAF8",
+      "ink": "#0A0A0A",
+      "accent": "#FFD500",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/guizang-ppt-skill--swiss-lemon/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/guizang-ppt-skill--swiss-lemon/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/guizang-ppt-skill--swiss-lemon/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/guizang-ppt-skill--swiss-lemon/prompt.md"
+    },
+    {
+      "id": "guizang-ppt-skill/swiss-green",
+      "pack": "guizang-ppt-skill",
+      "packLabel": "归藏瑞士",
+      "slug": "swiss-green",
+      "name": "归藏瑞士 · 柠檬绿",
+      "mood": "浅米白 + 荧光绿",
+      "audience": "生态、Z 世代、新兴科技",
+      "scenario": "浅米白 + 荧光绿",
+      "canvasThemeId": "swiss",
+      "skillHint": "使用 assets/template-swiss.html 与 references/themes-swiss.md，整套替换 :root 主题色，单一 accent，禁止渐变圆角阴影。",
+      "surface": "#FAFAF8",
+      "ink": "#0A0A0A",
+      "accent": "#C5E803",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/guizang-ppt-skill--swiss-green/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/guizang-ppt-skill--swiss-green/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/guizang-ppt-skill--swiss-green/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/guizang-ppt-skill--swiss-green/prompt.md"
+    },
+    {
+      "id": "guizang-ppt-skill/swiss-orange",
+      "pack": "guizang-ppt-skill",
+      "packLabel": "归藏瑞士",
+      "slug": "swiss-orange",
+      "name": "归藏瑞士 · 安全橙",
+      "mood": "浅米白 + 工业橙",
+      "audience": "工业、汽车、警示重点",
+      "scenario": "浅米白 + 工业橙",
+      "canvasThemeId": "swiss",
+      "skillHint": "使用 assets/template-swiss.html 与 references/themes-swiss.md，整套替换 :root 主题色，单一 accent，禁止渐变圆角阴影。",
+      "surface": "#FAFAF8",
+      "ink": "#0A0A0A",
+      "accent": "#FF6B35",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/guizang-ppt-skill--swiss-orange/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/guizang-ppt-skill--swiss-orange/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/guizang-ppt-skill--swiss-orange/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/guizang-ppt-skill--swiss-orange/prompt.md"
+    },
+    {
+      "id": "ppt-master/academic-research",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "academic-research",
+      "name": "学术研究",
+      "mood": "问题-方法-结果，局限可见",
+      "audience": "论文答辩、研究报告",
+      "scenario": "问题-方法-结果，局限可见",
+      "canvasThemeId": "magazine",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=academic-research。先读 templates/styles/academic-research/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#F7F4EE",
+      "ink": "#1A1A1A",
+      "accent": "#8B1E3F",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--academic-research/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--academic-research/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--academic-research/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--academic-research/prompt.md"
+    },
+    {
+      "id": "ppt-master/consulting-decision",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "consulting-decision",
+      "name": "咨询决策",
+      "mood": "答案先行、证据克制",
+      "audience": "决策会、顾问汇报",
+      "scenario": "答案先行、证据克制",
+      "canvasThemeId": "magazine",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=consulting-decision。先读 templates/styles/consulting-decision/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#F8FAFC",
+      "ink": "#0F172A",
+      "accent": "#0F4C81",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--consulting-decision/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--consulting-decision/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--consulting-decision/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--consulting-decision/prompt.md"
+    },
+    {
+      "id": "ppt-master/creative-pitch",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "creative-pitch",
+      "name": "创意提案",
+      "mood": "一个洞察活在所有触点",
+      "audience": "广告、品牌、campaign",
+      "scenario": "一个洞察活在所有触点",
+      "canvasThemeId": "workplace",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=creative-pitch。先读 templates/styles/creative-pitch/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#111111",
+      "ink": "#F5F5F5",
+      "accent": "#FF3B7A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--creative-pitch/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--creative-pitch/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--creative-pitch/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--creative-pitch/prompt.md"
+    },
+    {
+      "id": "ppt-master/duty-manual",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "duty-manual",
+      "name": "职守手册",
+      "mood": "暗场网格、机制先于条文",
+      "audience": "技术手册、操作规范",
+      "scenario": "暗场网格、机制先于条文",
+      "canvasThemeId": "workplace",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=duty-manual。先读 templates/styles/duty-manual/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#0B0F14",
+      "ink": "#D6DEE8",
+      "accent": "#6EE7B7",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--duty-manual/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--duty-manual/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--duty-manual/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--duty-manual/prompt.md"
+    },
+    {
+      "id": "ppt-master/incident-postmortem",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "incident-postmortem",
+      "name": "事故复盘",
+      "mood": "时间线、无责归因",
+      "audience": "可靠性、根因分析",
+      "scenario": "时间线、无责归因",
+      "canvasThemeId": "workplace",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=incident-postmortem。先读 templates/styles/incident-postmortem/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#0B0B0C",
+      "ink": "#F4F4F5",
+      "accent": "#EF4444",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--incident-postmortem/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--incident-postmortem/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--incident-postmortem/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--incident-postmortem/prompt.md"
+    },
+    {
+      "id": "ppt-master/investor-pitch",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "investor-pitch",
+      "name": "融资路演",
+      "mood": "为何是现在、为何是这支团队",
+      "audience": "投资人、BP",
+      "scenario": "为何是现在、为何是这支团队",
+      "canvasThemeId": "workplace",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=investor-pitch。先读 templates/styles/investor-pitch/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#0B1220",
+      "ink": "#F8FAFC",
+      "accent": "#22C55E",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--investor-pitch/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--investor-pitch/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--investor-pitch/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--investor-pitch/prompt.md"
+    },
+    {
+      "id": "ppt-master/mbb-consulting",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "mbb-consulting",
+      "name": "MBB 策略",
+      "mood": "答案先行、编号展板、行动标题",
+      "audience": "战略文件、管理层",
+      "scenario": "答案先行、编号展板、行动标题",
+      "canvasThemeId": "magazine",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=mbb-consulting。先读 templates/styles/mbb-consulting/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#F5F5F0",
+      "ink": "#1A1A1A",
+      "accent": "#003366",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--mbb-consulting/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--mbb-consulting/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--mbb-consulting/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--mbb-consulting/prompt.md"
+    },
+    {
+      "id": "ppt-master/narrative-keynote",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "narrative-keynote",
+      "name": "叙事 Keynote",
+      "mood": "张力、转折、具体人事",
+      "audience": "大会演讲",
+      "scenario": "张力、转折、具体人事",
+      "canvasThemeId": "workplace",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=narrative-keynote。先读 templates/styles/narrative-keynote/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#1C1410",
+      "ink": "#F7F1E8",
+      "accent": "#8C4A2F",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--narrative-keynote/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--narrative-keynote/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--narrative-keynote/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--narrative-keynote/prompt.md"
+    },
+    {
+      "id": "ppt-master/operating-review",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "operating-review",
+      "name": "经营复盘",
+      "mood": "结果、偏差、原因、责任",
+      "audience": "业务例会",
+      "scenario": "结果、偏差、原因、责任",
+      "canvasThemeId": "magazine",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=operating-review。先读 templates/styles/operating-review/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#F8FAFC",
+      "ink": "#0F172A",
+      "accent": "#1D4ED8",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--operating-review/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--operating-review/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--operating-review/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--operating-review/prompt.md"
+    },
+    {
+      "id": "ppt-master/product-launch",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "product-launch",
+      "name": "产品发布",
+      "mood": "先看见能力，再命名能力",
+      "audience": "发布会、客户简报",
+      "scenario": "先看见能力，再命名能力",
+      "canvasThemeId": "workplace",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=product-launch。先读 templates/styles/product-launch/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#0F172A",
+      "ink": "#F8FAFC",
+      "accent": "#F97316",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--product-launch/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--product-launch/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--product-launch/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--product-launch/prompt.md"
+    },
+    {
+      "id": "ppt-master/science-explainer",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "science-explainer",
+      "name": "科普讲解",
+      "mood": "从熟悉处走到准确类比",
+      "audience": "公众科学传播",
+      "scenario": "从熟悉处走到准确类比",
+      "canvasThemeId": "magazine",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=science-explainer。先读 templates/styles/science-explainer/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#F4F7FB",
+      "ink": "#12263A",
+      "accent": "#0284C7",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--science-explainer/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--science-explainer/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--science-explainer/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--science-explainer/prompt.md"
+    },
+    {
+      "id": "ppt-master/solution-proposal",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "solution-proposal",
+      "name": "方案投标",
+      "mood": "先证明理解，再给出代价",
+      "audience": "售前、客户提案",
+      "scenario": "先证明理解，再给出代价",
+      "canvasThemeId": "magazine",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=solution-proposal。先读 templates/styles/solution-proposal/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#F7F5F0",
+      "ink": "#1C1917",
+      "accent": "#B45309",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--solution-proposal/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--solution-proposal/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--solution-proposal/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--solution-proposal/prompt.md"
+    },
+    {
+      "id": "ppt-master/technical-deepdive",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "technical-deepdive",
+      "name": "技术深潜",
+      "mood": "约束、权衡、可观察行为",
+      "audience": "架构、工程评审",
+      "scenario": "约束、权衡、可观察行为",
+      "canvasThemeId": "workplace",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=technical-deepdive。先读 templates/styles/technical-deepdive/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#0D1117",
+      "ink": "#C9D1D9",
+      "accent": "#58A6FF",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--technical-deepdive/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--technical-deepdive/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--technical-deepdive/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--technical-deepdive/prompt.md"
+    },
+    {
+      "id": "ppt-master/workshop-teaching",
+      "pack": "ppt-master",
+      "packLabel": "PPT Master",
+      "slug": "workshop-teaching",
+      "name": "工作坊教学",
+      "mood": "目标、示范、练习、检验",
+      "audience": "培训、onboarding",
+      "scenario": "目标、示范、练习、检验",
+      "canvasThemeId": "magazine",
+      "skillHint": "走 ppt-master Generate PPTX 路由，style_id=workshop-teaching。先读 templates/styles/workshop-teaching/templates/design_spec.md，按该 Style 的沟通方法与视觉默认生成。",
+      "surface": "#F0FDF4",
+      "ink": "#14532D",
+      "accent": "#16A34A",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/ppt-master--workshop-teaching/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/ppt-master--workshop-teaching/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/ppt-master--workshop-teaching/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/ppt-master--workshop-teaching/prompt.md"
+    },
+    {
+      "id": "planners-ppt-hell/svg-canvas",
+      "pack": "planners-ppt-hell",
+      "packLabel": "规划师画布",
+      "slug": "svg-canvas",
+      "name": "规划师 SVG 画布",
+      "mood": "有证据、可读的画面，先内容稿再 SVG",
+      "audience": "品牌模板复用、看图修订、导出 PPTX",
+      "scenario": "逐页内容稿 → SVG 画布 → 人工审阅 → PPTX",
+      "canvasThemeId": "workplace",
+      "skillHint": "走 planners-ppt-hell 幻灯片路线：init_svg_project.py，画面几何用 scripts/canvas_frame.py，导出前 validate_svg_layout.py。",
+      "surface": "#111318",
+      "ink": "#E8EDF5",
+      "accent": "#E8B86D",
+      "previews": [
+        {
+          "role": "cover",
+          "file": "templates/planners-ppt-hell--svg-canvas/cover.svg",
+          "label": "封面"
+        },
+        {
+          "role": "agenda",
+          "file": "templates/planners-ppt-hell--svg-canvas/agenda.svg",
+          "label": "目录"
+        },
+        {
+          "role": "content",
+          "file": "templates/planners-ppt-hell--svg-canvas/content.svg",
+          "label": "内页"
+        }
+      ],
+      "promptFile": "templates/planners-ppt-hell--svg-canvas/prompt.md"
+    }
+  ]
+}

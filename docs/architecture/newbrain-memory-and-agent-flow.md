@@ -208,6 +208,8 @@ flowchart TB
 
 ## 5. Agent 主逻辑流程
 
+> AgentLoop **内** 的 Skill/工具披露与委派策略演进见 [capability-budget-agent-runtime-v1.md](./capability-budget-agent-runtime-v1.md) 与 [对照图](./capability-budget-agent-vs-current.md)。本节描述外壳主路径（不变）。
+
 ![Agent 主路径](newbrain-agent-flow.svg)
 
 ```mermaid

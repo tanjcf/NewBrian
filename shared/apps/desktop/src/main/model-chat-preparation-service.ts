@@ -305,6 +305,14 @@ export class ModelChatPreparationService {
       (item) => item.model.toLowerCase() === input.reviewModel.trim().toLowerCase()
     )?.model ?? selected.model;
     const outboundIsAuto = isModelAutoSelection(input.model);
+    const maxContext = (() => {
+      const fromRouting = Number(selected.routing?.max_context);
+      const fromTop = Number((selected as { max_context?: number }).max_context);
+      const parsed = Number.isFinite(fromRouting) && fromRouting > 0
+        ? fromRouting
+        : fromTop;
+      return Number.isFinite(parsed) && parsed >= 8_000 ? Math.floor(parsed) : undefined;
+    })();
 
     return {
       workspace,
@@ -323,8 +331,9 @@ export class ModelChatPreparationService {
         // multimodal parts instead of mis-detecting capability on the literal "auto".
         ...(outboundIsAuto
           ? { parentSelectedModel: autoDecision.model.selected }
-          : {})
-      } as ModelChatInput & { parentSelectedModel?: string }
+          : {}),
+        ...(maxContext ? { maxContext } : {})
+      } as ModelChatInput & { parentSelectedModel?: string; maxContext?: number }
     };
   }
 }

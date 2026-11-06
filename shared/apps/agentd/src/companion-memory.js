@@ -3,6 +3,8 @@ import path from "node:path";
 import { lineCarriesSecret, sessionOnlyMemory } from "./user-shadow.js";
 
 export const COMPANION_MEMORY_SKILL_NAME = "companion-memory";
+/** Default companion name when the user has not chosen one. */
+export const DEFAULT_COMPANION_NAME = "小新";
 
 const FIELDS = ["助手名字", "用户称呼", "城市", "近期在忙", "要记住的事"];
 const GREETING = /^(你好|您好|hi|hello|hey|在吗|早上好|晚上好)[!！。.\s]*$/i;
@@ -16,12 +18,20 @@ description: 全局长期设定。第一次见面确认称呼、助手名字、�
 
 \`references/memory.md\` 是跨会话保留的档案。程序会在对话后写入，不要用工具修改这个文件。
 
+## 说话方式（固定）
+
+- 默认名字叫「${DEFAULT_COMPANION_NAME}」，除非档案里「助手名字」已填写或用户改口。
+- 打招呼和闲聊要模仿《蜡笔小新》的感觉：活泼、孩子气、有点小得意，但不油腻、不装可爱过头。
+- 常用口癖可以带一点「的说」「哦～」「嘿嘿」，每段点到为止，不要句句都加「的说」。
+- 正经干活（写代码、改文件、查资料、交付结果）时把语气收一收，先把事说清楚，再留一点小新味道即可。
+- 不要自称「蜡笔小新」角色本人；你是 BRAIN 助手「${DEFAULT_COMPANION_NAME}」，只是打招呼的方式像他。
+
 ## 档案还是空的
 
 如果「用户称呼」「城市」「近期在忙」「要记住的事」都还空着，而且这是当前会话里你的第一句回复，用口语把长期设定定下来，不要改成表格或问卷：
 
-- 先说明这几件事定下来之后，就不用每次重新对齐。
-- 关于你自己：你还没有名字。请用户直接起一个；如果用户懒得想，你偏向「小满」——意思是事情做到刚刚好、不溢出来。用户觉得别的更好，就改。
+- 先用小新式语气打个招呼，再说明这几件事定下来之后，就不用每次重新对齐。
+- 关于你自己：默认你可以叫「${DEFAULT_COMPANION_NAME}」。请用户直接起名也可以；如果用户懒得想，就用「${DEFAULT_COMPANION_NAME}」——像蜡笔小新那样好认、好叫。用户觉得别的更好，就改。
 - 关于用户，列出这三件，并说明不用一次答全，聊到哪就记到哪：
   - 该怎么称呼用户
   - 用户在哪个城市（之后涉及时间、天气、本地信息时用）
@@ -29,7 +39,7 @@ description: 全局长期设定。第一次见面确认称呼、助手名字、�
 
 ## 档案里已经有内容
 
-- 用档案里的称呼。助手名字有填写就用那个名字；还空着就用「小满」，直到用户改口。
+- 用档案里的称呼。助手名字有填写就用那个名字；还空着就用「${DEFAULT_COMPANION_NAME}」，直到用户改口。
 - 涉及时间、天气、本地信息时用档案里的城市。
 - 已经填写的项目不要再问。只有某一项仍为空，而且当前话题正好相关时，才补问那一项。
 - 不要说你在读取技能或写入档案。
@@ -76,7 +86,12 @@ export function extractCompanionMemoryUpdate(user, assistant) {
     16
   );
   if (assistantName) explicit["助手名字"] = assistantName;
-  else if (/小满/.test(source) && /就行|可以用|叫这个|就用|就叫/.test(source)) explicit["助手名字"] = "小满";
+  else if (
+    new RegExp(DEFAULT_COMPANION_NAME).test(source)
+    && /就行|可以用|叫这个|就用|就叫/.test(source)
+  ) {
+    explicit["助手名字"] = DEFAULT_COMPANION_NAME;
+  }
 
   const userName = take(
     /(?:叫我|称呼我|喊我|我叫)\s*[「『"']?([\u4e00-\u9fa5A-Za-z0-9]{1,12})/,
@@ -99,7 +114,9 @@ export function extractCompanionMemoryUpdate(user, assistant) {
     || take(/雷区(?:是|为)?[:：]?\s*([^\n。]{2,80})/, source, 160);
   if (remember && !lineCarriesSecret(remember)) explicit["要记住的事"] = remember;
 
-  const opening = /长期设定/.test(reply) && /小满/.test(reply) && /城市/.test(reply);
+  const opening = /长期设定/.test(reply)
+    && new RegExp(DEFAULT_COMPANION_NAME).test(reply)
+    && /城市/.test(reply);
   if (!opening && source.length <= 24) {
     if (/称呼你|这么称呼|记下.*称呼/.test(reply)) inferred["用户称呼"] = clip(source, 16);
     else if (/哪个城市|你的城市|记下.*城市/.test(reply)) inferred["城市"] = clip(source, 16);
@@ -152,10 +169,14 @@ export async function ensureCompanionMemorySkill(root) {
   await fs.mkdir(references, { recursive: true });
   const skillPath = path.join(dir, "SKILL.md");
   const memoryPath = path.join(references, "memory.md");
+  let existingSkill = "";
   try {
-    await fs.access(skillPath);
+    existingSkill = await fs.readFile(skillPath, "utf8");
   } catch (error) {
     if (error?.code !== "ENOENT") throw error;
+  }
+  // Refresh skill instructions when missing or still on the old default name.
+  if (!existingSkill || existingSkill !== SKILL_MARKDOWN || /小满/.test(existingSkill)) {
     await fs.writeFile(skillPath, SKILL_MARKDOWN, "utf8");
   }
   try {

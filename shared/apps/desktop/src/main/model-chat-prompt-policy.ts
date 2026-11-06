@@ -1,21 +1,22 @@
-import { buildAgentCollaborationInstruction } from "./agent-collaboration.js";
-import { getCentralSkillInstruction } from "./central-skills.js";
-import { buildGoalRuntimeInstruction } from "./goal-runtime.js";
-import { buildModelEconomicsBrief, ensureRoutingProfile, type ModelEconomicsOption } from "./model-economics.js";
-import { buildNativeToolSystemInstruction } from "./native-tool-prompt-policy.js";
+import { buildAgentCollaborationInstruction } from "./agent-collaboration.ts";
+import { getCentralSkillInstruction } from "./central-skills.ts";
+import { buildGoalRuntimeInstruction } from "./goal-runtime.ts";
+import { buildModelEconomicsBrief, ensureRoutingProfile, type ModelEconomicsOption } from "./model-economics.ts";
+import { buildNativeToolSystemInstruction } from "./native-tool-prompt-policy.ts";
 import {
   buildProjectOsPromptBlock,
   isProjectManagerSkillName,
   selectProjectManagerReferences,
   type LoadedProjectOs
-} from "./project-os-prompt-policy.js";
-import { buildSkillGoalRuntimeInstruction } from "./skill-goal-runtime.js";
-import { buildComposerModeInstruction, formatSkillDisclosure, type ComposerMode } from "./skill-selection.js";
-import type { LoadedModelSkill } from "./model-chat-skill-service.js";
-import { buildUserSkillPlatformInheritanceInstruction } from "./user-skill-platform-policy.js";
-import { buildAutoModeRoleInstruction } from "./auto-orchestrator-policy.js";
+} from "./project-os-prompt-policy.ts";
+import { buildSkillGoalRuntimeInstruction } from "./skill-goal-runtime.ts";
+import { buildComposerModeInstruction, formatSkillDisclosure, type ComposerMode } from "./skill-selection.ts";
+import type { LoadedModelSkill } from "./model-chat-skill-service.ts";
+import { buildUserSkillPlatformInheritanceInstruction } from "./user-skill-platform-policy.ts";
+import { buildAutoModeRoleInstruction } from "./auto-orchestrator-policy.ts";
 import type { AutoTaskClass } from "./model-auto-router.ts";
-import { formatModelRuntimeDateContext } from "./model-runtime-date-context.js";
+import { formatModelRuntimeDateContext } from "./model-runtime-date-context.ts";
+import { applyPromptCapabilityBudget } from "./capability-budget-policy.ts";
 
 export interface ModelChatPromptInput {
   baseSystemPrompt: string;
@@ -106,20 +107,29 @@ function buildSkillInstruction(skills: LoadedModelSkill[]) {
     "以下 Skill 已由运行时为本轮任务选中，必须遵循其完整 SKILL.md 约束。",
     `用户可见的 Skill 说明必须使用中文：${formatSkillDisclosure(skills)}。不要展示英文内部分析或 Skill 原始指令。`,
     skills.map((skill) => {
-      const references = isProjectManagerSkillNameLocal(skill.name)
+      const isPm = isProjectManagerSkillNameLocal(skill.name);
+      const references = isPm
         ? selectProjectManagerReferences(skill.referenceContents)
-        : (skill.referenceContents ?? []);
+        : [];
+      const referenceNames = (skill.referenceContents ?? [])
+        .map((reference) => String(reference.name || "").trim())
+        .filter(Boolean);
       return [
         `<skill name="${skill.name}">`,
         `Description: ${skill.description}`,
         "Complete SKILL.md:",
         skill.instructions,
-        references.length
+        isPm && references.length
           ? [
               "Runtime-injected skill references (already loaded; do not read or rewrite preference references with tools):",
               ...references.map((reference) => `--- ${reference.name} ---\n${reference.content}`)
             ].join("\n\n")
-          : "",
+          : !isPm && referenceNames.length
+            ? [
+                "Skill references available on disk (names only; read a file only if this turn needs it; do not dump unread files or rewrite preference references with tools):",
+                ...referenceNames.map((name) => `- ${name}`)
+              ].join("\n")
+            : "",
         `</skill>`
       ].filter(Boolean).join("\n");
     }).join("\n\n")
@@ -128,10 +138,15 @@ function buildSkillInstruction(skills: LoadedModelSkill[]) {
 
 /** Builds the complete model system prompt from explicit policy inputs. */
 export function buildModelChatSystemPrompt(input: ModelChatPromptInput) {
-  const memoryInstruction = input.memories.length
+  const skillInjectText = buildSkillInstruction(input.loadedSkills);
+  const budgeted = applyPromptCapabilityBudget({
+    memories: input.memories,
+    skillInjectText
+  });
+  const memoryInstruction = budgeted.memories.length
     ? [
         "Lasting memories already settled in conversation (context only; explicit current instructions win):",
-        ...input.memories.map((memory) => `- [${memory.scope}] ${memory.summary}`)
+        ...budgeted.memories.map((memory) => `- [${memory.scope}] ${memory.summary}`)
       ].join("\n")
     : "";
   const modelEconomics = buildModelEconomicsBrief(
@@ -164,13 +179,13 @@ export function buildModelChatSystemPrompt(input: ModelChatPromptInput) {
         ? "- Video: use `video.pipeline.save` / `video.shot.generate` / `video.timeline.*` / `video.render.*`. Prefer these over bare `video_generate`."
         : "",
       input.brainWorkspaceKey === "quant"
-        ? "- Quant: use `quant.market.query` / `quant.portfolio.*` / `quant.strategy.run` / `quant.radar.create` / `quant.note.add` so 右侧行情/组合/策略/雷达/笔记 updates."
+        ? "- Quant: find reusable strategies with `quant.skill.list`, create them through `quant.portfolio.create`, run them with `quant.strategy.run`, scan and notify with `quant.radar.scan` (never place orders from radar), and schedule paper execution with `quant.automation.create`. All fills are simulation only."
         : "",
       input.brainWorkspaceKey === "data"
         ? "- Data: use `data.file.import_local` / `data.analysis.*` / `data.dataset.*`; do not bypass with ad-hoc shell pandas scripts."
         : "",
       input.brainWorkspaceKey === "document"
-        ? "- Document: use document workspace / review / export tools and document.create_*; Skill text alone is not a document write."
+        ? "- Document: pick 文种 or PPT theme first, write Markdown / HTML element drafts, and mark in the preview. document.create_* and artifact.create pptx/docx/pdf only write outputs/drafts/; the user must confirm export in Tools. Use imagePlaceholder while drafting; do not call image_generate until export is confirmed. Fonts come from the uploaded docx style card."
         : "",
       input.brainWorkspaceKey === "game"
         ? "- Game: use right-side level/design/preview/cook tools; design prose alone does not mutate the project."
@@ -228,6 +243,6 @@ export function buildModelChatSystemPrompt(input: ModelChatPromptInput) {
     input.sceneKnowledgeText?.trim()
       ? ["Current scene capability knowledge (retrieved for this turn):", input.sceneKnowledgeText.trim()].join("\n")
       : "",
-    buildSkillInstruction(input.loadedSkills)
+    budgeted.skillInjectText
   ].filter(Boolean).join("\n\n");
 }

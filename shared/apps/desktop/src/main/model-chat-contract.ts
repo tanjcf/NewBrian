@@ -1,4 +1,6 @@
 import type { ComposerAttachment, ModelChatInput, ModelChatMessageInput } from "@codex-forge/protocol";
+// @ts-expect-error Node's native TypeScript test runner requires the source extension.
+import { isComposerHiddenSkillName } from "../shared/composer-specialty-model-ids.ts";
 
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new TypeError(`${label} must be an object.`);
@@ -58,7 +60,12 @@ export function parseModelChatInput(value: unknown): ModelChatInput {
   if (input.permissionMode !== undefined && input.permissionMode !== "full" && input.permissionMode !== "approval" && input.permissionMode !== "agent") throw new TypeError("Permission mode is invalid.");
   const messages = list(input.messages, "Model messages", 500).map(parseMessage);
   if (messages.reduce((sum, message) => sum + message.content.length, 0) > 5_242_880) throw new TypeError("Model message content is too large.");
-  const selectedSkillNames = input.selectedSkillNames === undefined ? undefined : list(input.selectedSkillNames, "Selected skills", 100).map((item) => requiredText(item, "Selected skill name", 256));
+  const selectedSkillNames = input.selectedSkillNames === undefined
+    ? undefined
+    : list(input.selectedSkillNames, "Selected skills", 100)
+      .map((item) => requiredText(item, "Selected skill name", 256))
+      // Drop specialty model ids that leaked into the skill picker (speech/video/OCR…).
+      .filter((name) => !isComposerHiddenSkillName(name));
   const composerModes = input.composerModes === undefined ? undefined : list(input.composerModes, "Composer modes", 2).map((mode) => {
     if (mode !== "goal" && mode !== "plan") throw new TypeError("Composer mode is invalid.");
     return mode;

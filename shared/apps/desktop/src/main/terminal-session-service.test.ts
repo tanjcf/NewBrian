@@ -21,6 +21,29 @@ test("keeps only the configured terminal history tail", () => {
   assert.equal(policy.trimTerminalLines(Array.from({ length: 1300 }, (_, index) => String(index))).length, 1200);
 });
 
+test("keeps a raw UTF-8 buffer for xterm replay", () => {
+  assert.equal(policy.trimTerminalRaw("abcdef", 4), "cdef");
+  const child = new EventEmitter() as EventEmitter & { stdout: PassThrough; stderr: PassThrough; stdin: PassThrough; kill: () => boolean };
+  child.stdout = new PassThrough();
+  child.stderr = new PassThrough();
+  child.stdin = new PassThrough();
+  child.kill = () => true;
+  const chunks: string[] = [];
+  const service = new policy.TerminalSessionService({
+    cwd: "C:/workspace/财务系统",
+    shell: "powershell.exe",
+    prompt: "PS>",
+    platform: "win32",
+    spawnShell: () => child,
+    onData: (chunk: string) => chunks.push(chunk)
+  });
+  service.ensure({});
+  child.stdout.write("PS C:\\workspace\\财务系统>\r\n");
+  assert.match(service.snapshot().raw || "", /财务系统/);
+  assert.match(chunks.join(""), /财务系统/);
+  service.write("dir\r");
+});
+
 test("owns shell lifecycle and publishes immutable snapshots", () => {
   const child = new EventEmitter() as EventEmitter & { stdout: PassThrough; stderr: PassThrough; stdin: PassThrough; kill: () => boolean };
   child.stdout = new PassThrough();
@@ -44,7 +67,7 @@ test("owns shell lifecycle and publishes immutable snapshots", () => {
   assert.equal(service.snapshot().isRunning, false);
   assert.equal(service.snapshot().lastExitCode, 7);
   assert.match(service.snapshot().lines.join("\n"), /hello/);
-  assert.match(service.snapshot().lines.at(-1), /退出码 7/);
+  assert.match(service.snapshot().lines.join("\n"), /退出码 7/);
   const snapshot = service.snapshot();
   snapshot.lines.push("external mutation");
   assert.equal(service.snapshot().lines.includes("external mutation"), false);

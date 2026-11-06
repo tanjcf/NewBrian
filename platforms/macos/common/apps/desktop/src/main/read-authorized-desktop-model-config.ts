@@ -7,6 +7,7 @@ import {
   type AuthorizedModel
 } from "./authorized-model-catalog.js";
 import { resolveEffectiveGatewayBaseUrl } from "./desktop-control-plane.js";
+import { projectComposerVisibleModelSelection } from "./model-auto-router.js";
 
 export interface ReadAuthorizedDesktopModelConfigDependencies {
   readRootConfig: () => Promise<{ llm: Partial<ModelConfig> }>;
@@ -138,15 +139,21 @@ export function createReadAuthorizedDesktopModelConfig(deps: ReadAuthorizedDeskt
         }
       }
     });
-    const requestedAuto = effectiveConfig.model.trim().toLowerCase() === "auto";
-    const selected = requestedAuto
-      ? availableModels[0]
-      : availableModels.find(
-        (item) => item.model.toLowerCase() === effectiveConfig.model.toLowerCase()
-      ) ?? availableModels[0];
-    const selectedReview = availableModels.find((item) => item.model.toLowerCase() === effectiveConfig.reviewModel.toLowerCase())
-      ?? selected;
+    // Full catalog stays cached for OCR/doc specialty short-circuits; menus only see chat models.
     deps.setCachedAuthorizedModels(availableModels);
+    const visible = projectComposerVisibleModelSelection({
+      availableModels: availableModels as never,
+      model: effectiveConfig.model,
+      reviewModel: effectiveConfig.reviewModel
+    });
+    const selected = visible.model.toLowerCase() === "auto"
+      ? visible.menuModels[0]
+      : visible.menuModels.find(
+        (item) => item.model.toLowerCase() === visible.model.toLowerCase()
+      ) ?? visible.menuModels[0];
+    const selectedReview = visible.menuModels.find(
+      (item) => item.model.toLowerCase() === visible.reviewModel.toLowerCase()
+    ) ?? selected;
     let syncedAutoParentDisplayName: string | undefined;
     try {
       const controlPlane = deps.parseJsonText<{ model_config?: Record<string, unknown> }>(
@@ -165,12 +172,12 @@ export function createReadAuthorizedDesktopModelConfig(deps: ReadAuthorizedDeskt
         provider: selected?.provider ?? "",
         baseUrl: gatewayBaseUrl,
         wireApi: "responses",
-        model: requestedAuto ? "auto" : (selected?.model ?? ""),
+        model: visible.model,
         reviewModel: selectedReview?.model ?? selected?.model ?? "",
         autoParentDisplayName: syncedAutoParentDisplayName
       }),
       apiKey: "",
-      availableModels
+      availableModels: visible.menuModels as typeof availableModels
     };
   };
 }

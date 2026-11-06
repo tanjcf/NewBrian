@@ -20,7 +20,18 @@ import type { NativeWebSearchProjection } from "./model-chat-step-service.js";
 import type { WrittenArtifact } from "./output-summary.js";
 import type { SkillDescriptor } from "./skill-selection.js";
 import type { ThreadStateFile } from "./thread-state-factory.js";
-import { isAutoModelFallbackEnabled, isModelAutoSelection, MODEL_AUTO_ID } from "./model-auto-router.ts";
+import {
+  isAutoModelFallbackEnabled,
+  isImageGenerationCapableModel,
+  isModelAutoSelection,
+  isMusicCapableModel,
+  isSpecializedNonChatModel,
+  isVideoCapableModel,
+  looksLikeImageGenerationRequest,
+  looksLikeMusicGenerationRequest,
+  looksLikeVideoGenerationRequest,
+  MODEL_AUTO_ID
+} from "./model-auto-router.ts";
 import { resolveAutoParentDisplayName } from "./auto-parent-display-policy.ts";
 // @ts-expect-error Node's native TypeScript test runner requires the source extension.
 import { isUserCancelledModelError } from "../shared/model-user-facing-error.ts";
@@ -29,6 +40,12 @@ import {
   shouldRunMediaGenerationTurn
 } from "./media-generation-turn.ts";
 import type { MediaGenerationKind } from "./media-generation-gateway.ts";
+import {
+  buildDocumentSpecialtyGuidance,
+  pickDocumentSpecialtyModel
+} from "./document-specialty-turn.ts";
+import type { DocumentSpecialtyKind } from "./document-specialty-gateway.ts";
+import type { AuthorizedModelOption } from "./model-auto-router.ts";
 import {
   ModelChatTiming,
   type ModelChatTimingMark,
@@ -39,6 +56,9 @@ import {
 import { expandLetterChoiceRequest } from "./letter-choice-policy.ts";
 // @ts-expect-error Node's native TypeScript test runner requires the source extension.
 import { appendAutoDelegateTurnConstraint } from "./auto-orchestrator-policy.ts";
+import { recallMemoryLimit } from "./capability-budget-policy.ts";
+// @ts-expect-error Node's native TypeScript test runner requires the source extension.
+import { sendWhileRendererAlive } from "./model-chat-window-delivery.ts";
 
 function orphanToolRepairContext(
   runtime: { sessionMachine?: { events?: unknown[] } },
@@ -267,12 +287,23 @@ export interface ModelChatServiceDependencies {
     modelInput: ModelChatInput;
     abortSignal: AbortSignal;
     setRuntimeState: (state: ThreadStateFile) => void;
+    forceCompact?: boolean;
   }) => Promise<{ state: ThreadStateFile; requestMessages: Array<{
     role: "system" | "user" | "assistant";
     content: string;
     reasoningSummary?: string;
     attachments?: unknown[];
-  }> }>;
+  }>; compacted?: boolean }>;
+  /** Disk-first user bubble before skills / specialty / compaction can fail. */
+  persistIncomingUserTurn: (input: {
+    workspace: WorkspaceCatalogItem;
+    thread: WorkspaceThreadRecord;
+    state: ThreadStateFile;
+    messages: ModelChatInput["messages"];
+    persistedAt: string;
+    turnId: string;
+    setRuntimeState: (state: ThreadStateFile) => void;
+  }) => Promise<unknown>;
   buildSystemPrompt: (input: Record<string, unknown>) => string;
   /** Optional authorized model catalog for main-agent economics briefing. */
   getAuthorizedModels?: () => Array<Record<string, unknown>>;
@@ -308,6 +339,22 @@ export interface ModelChatServiceDependencies {
     onProgress?: (detail: string) => void;
     onJobId?: (mediaJobId: string) => void;
   }) => Promise<{ content: string }>;
+  /**
+   * Optional spring-app OCR / doc-convert short-circuit.
+   * brain-OCR / PDF转Word must not go through chat/completions (ocrType would be null).
+   */
+  runDocumentSpecialty?: (input: {
+    kind: DocumentSpecialtyKind;
+    model: string;
+    attachments?: Array<{ name?: string; path?: string; url?: string; sourcePath?: string }>;
+    requestId: string;
+    workspaceId?: string;
+    threadId?: string;
+    turnId?: string;
+    signal: AbortSignal;
+    onProgress?: (detail: string) => void;
+  }) => Promise<{ content: string }>;
+  getAuthorizedModelsForSpecialty?: () => AuthorizedModelOption[];
   persistRun: (input: {
     workspace: WorkspaceCatalogItem;
     thread: WorkspaceThreadRecord;
@@ -341,8 +388,10 @@ export interface ModelChatServiceDependencies {
     thread: WorkspaceThreadRecord;
     requestId: string;
     turnId: string;
+    model?: string;
     reasoningSummary: string;
     partialContent?: string;
+    userMessage?: { id: string; content: string; createdAt?: string };
     error: unknown;
   }) => Promise<unknown>;
   persistSuccess: (input: {
@@ -439,11 +488,31 @@ export class ModelChatService {
       taskStarted = true;
       markTiming("task-started");
       const persistedAt = this.dependencies.nowIso();
+      // Persist the user bubble before specialty/skills/compaction can fail mid-turn.
+      await this.dependencies.persistIncomingUserTurn({
+        workspace,
+        thread,
+        state: initialThreadState,
+        messages: input.messages,
+        persistedAt,
+        turnId,
+        setRuntimeState: (state) => runtime.setThreadState(state)
+      });
+      const failureUserMessage = () => {
+        const latest = [...(input.messages ?? [])].reverse().find((message) => message.role === "user");
+        return latest?.id
+          ? {
+            id: String(latest.id),
+            content: String(latest.content ?? ""),
+            createdAt: latest.createdAt
+          }
+          : undefined;
+      };
       const reasoningSummaryParts: string[] = [];
       const emitReasoningSummary = (delta: string) => {
         if (!delta) return;
         reasoningSummaryParts.push(delta);
-        sender.send(this.dependencies.reasoningChannel, { requestId: input.requestId, delta });
+        sendWhileRendererAlive(sender, this.dependencies.reasoningChannel, { requestId: input.requestId, delta });
         this.dependencies.onHostModelProgress?.();
         // Mirror milestone-sized process lines into the activity lane. Skip token-sized
         // model reasoning chunks so the panel is not flooded.
@@ -500,6 +569,123 @@ export class ModelChatService {
             : "已识别重复选项抱怨，将按已完成进度继续推进。\n"
         );
       }
+      // Pinned OCR / PDF转Word / 图片转PPT must never hit chat/completions (gateway requires ocrType/ocr_type).
+      const specialtyModels = this.dependencies.getAuthorizedModelsForSpecialty?.() ?? [];
+      const specialtyPick = pickDocumentSpecialtyModel({
+        inputModel: input.model,
+        requestedModel: prepared.autoDecision?.model?.requested,
+        selectedModel: prepared.autoDecision?.model?.selected,
+        availableModels: specialtyModels,
+        autoDecision: prepared.autoDecision
+      });
+      if (specialtyPick && !this.dependencies.runDocumentSpecialty) {
+        throw new Error(
+          [
+            buildDocumentSpecialtyGuidance({
+              kind: specialtyPick.kind,
+              model: specialtyPick.model
+            }),
+            "桌面未接线文档专项能力（runDocumentSpecialty），已拒绝走对话接口，避免 Field 'ocrType' cannot be null。"
+          ].join("\n")
+        );
+      }
+      const specialtyModel = specialtyPick?.model || "";
+      const documentKind = specialtyPick && this.dependencies.runDocumentSpecialty
+        ? specialtyPick.kind
+        : null;
+      if (documentKind && this.dependencies.runDocumentSpecialty) {
+        const latestUser = [...(input.messages ?? [])].reverse().find((message) => message.role === "user");
+        emitReasoningSummary(
+          documentKind === "ocr"
+            ? `已识别 OCR 专用模型（${specialtyModel}）：走 /v1/ocr/recognize，默认 ocrType=GENERAL，不走对话接口。\n`
+            : `已识别文档格式转化专用模型（${specialtyModel}）：走 /v1/doc/convert/task，不走对话接口。\n`
+        );
+        this.dependencies.publishActivity({
+          type: "run",
+          title: documentKind === "ocr" ? "OCR 识别" : "文档格式转化",
+          detail: specialtyModel
+        }, input.requestId);
+        try {
+          const documentResult = await this.dependencies.runDocumentSpecialty({
+            kind: documentKind,
+            model: specialtyModel,
+            attachments: (latestUser?.attachments ?? []) as Array<{
+              name?: string;
+              path?: string;
+              url?: string;
+              sourcePath?: string;
+            }>,
+            requestId: input.requestId,
+            workspaceId: scope.workspaceId,
+            threadId: scope.threadId,
+            turnId: scope.turnId || turnId,
+            signal: abortController.signal,
+            onProgress: (detail) => {
+              this.dependencies.onHostModelProgress?.();
+              this.dependencies.publishActivity({
+                type: "run",
+                title: documentKind === "ocr" ? "OCR 进度" : "文档转化进度",
+                detail
+              }, input.requestId);
+              emitReasoningSummary(`${detail}\n`);
+            }
+          });
+          streamedContent = documentResult.content;
+          sendWhileRendererAlive(sender, this.dependencies.streamChannel, {
+            requestId: input.requestId,
+            delta: "",
+            reset: true
+          });
+          sendWhileRendererAlive(sender, this.dependencies.streamChannel, {
+            requestId: input.requestId,
+            delta: documentResult.content
+          });
+          const result: ModelChatResult = {
+            content: documentResult.content,
+            reasoningSummary: reasoningSummaryParts.join(""),
+            toolCalls: [],
+            webSearchCalls: [],
+            citations: []
+          };
+          await this.dependencies.persistSuccess({
+            workspace,
+            thread,
+            turnId,
+            model: specialtyModel,
+            latestUserRequest,
+            result,
+            reasoningSummary: reasoningSummaryParts.join(""),
+            nativeWebSearches: [],
+            waitingForApproval: false,
+            saveRuntimeState: (summary) => this.dependencies.saveRuntimeState(runtime, workspace, thread, summary),
+            rememberExchange: runtime.rememberExchangeWithShadow.bind(runtime),
+            getMemories: () => runtime.getMemories()
+          });
+          this.dependencies.publishActivity({
+            type: "complete",
+            title: documentKind === "ocr" ? "OCR 完成" : "文档转化完成",
+            detail: documentResult.content.slice(0, 400)
+          }, input.requestId);
+          return result;
+        } catch (error) {
+          if (this.dependencies.isCanceled(input.requestId) || isUserCancelledModelError(error)) {
+            await this.dependencies.persistCancellation(workspace, thread, turnId);
+            throw error;
+          }
+          await this.dependencies.persistFailure({
+            workspace,
+            thread,
+            requestId: input.requestId,
+            turnId,
+            model: specialtyModel,
+            reasoningSummary: reasoningSummaryParts.join(""),
+            partialContent: streamedContent,
+            userMessage: failureUserMessage(),
+            error
+          });
+          throw error;
+        }
+      }
       // Auto: model chooses image_generate/video_generate via tool_calls — never short-circuit.
       // Pinned models may still use the legacy media short-circuit path.
       const mediaKind = !isModelAutoSelection(input.model)
@@ -513,6 +699,55 @@ export class ModelChatService {
         const imageUrl = (latestUser?.attachments ?? [])
           .map((item) => String((item as { url?: string }).url || "").trim())
           .find((url) => /^https?:\/\//i.test(url) || /^data:image\//i.test(url));
+        // Greeting / chat text on a pinned image model must not hit Hunyuan with empty Prompt+ImageUrl.
+        if (
+          mediaKind === "image"
+          && !imageUrl
+          && !looksLikeImageGenerationRequest(latestUserRequest)
+        ) {
+          const guidance = [
+            `当前钉选的是生图模型（${mediaModel || "hy-image-v3"}），但本条消息不像出图请求。`,
+            "请点「新对话」，改选普通对话模型（如 5.6 luna / DeepSeek）后重发；",
+            "若要出图，请写清「生成一张…」或改用 Auto / 右侧媒体 Tools，不要把 hy-image-v3 当聊天模型。"
+          ].join("\n");
+          emitReasoningSummary(`${guidance}\n`);
+          sendWhileRendererAlive(sender, this.dependencies.streamChannel, {
+            requestId: input.requestId,
+            delta: "",
+            reset: true
+          });
+          sendWhileRendererAlive(sender, this.dependencies.streamChannel, {
+            requestId: input.requestId,
+            delta: guidance
+          });
+          const result: ModelChatResult = {
+            content: guidance,
+            reasoningSummary: reasoningSummaryParts.join(""),
+            toolCalls: [],
+            webSearchCalls: [],
+            citations: []
+          };
+          await this.dependencies.persistSuccess({
+            workspace,
+            thread,
+            turnId,
+            model: mediaModel || input.model,
+            latestUserRequest,
+            result,
+            reasoningSummary: reasoningSummaryParts.join(""),
+            nativeWebSearches: [],
+            waitingForApproval: false,
+            saveRuntimeState: (summary) => this.dependencies.saveRuntimeState(runtime, workspace, thread, summary),
+            rememberExchange: runtime.rememberExchangeWithShadow.bind(runtime),
+            getMemories: () => runtime.getMemories()
+          });
+          this.dependencies.publishActivity({
+            type: "complete",
+            title: "已拦截空出图请求",
+            detail: guidance.slice(0, 400)
+          }, input.requestId);
+          return result;
+        }
         const mediaTool = prepared.autoDecision?.media_tool;
         const toolLabel = mediaTool?.tool_name
           || (mediaKind === "image" ? "image_generate" : mediaKind === "video" ? "video_generate" : mediaKind);
@@ -553,12 +788,12 @@ export class ModelChatService {
             }
           });
           streamedContent = mediaResult.content;
-          sender.send(this.dependencies.streamChannel, {
+          sendWhileRendererAlive(sender, this.dependencies.streamChannel, {
             requestId: input.requestId,
             delta: "",
             reset: true
           });
-          sender.send(this.dependencies.streamChannel, {
+          sendWhileRendererAlive(sender, this.dependencies.streamChannel, {
             requestId: input.requestId,
             delta: mediaResult.content
           });
@@ -599,11 +834,77 @@ export class ModelChatService {
             thread,
             requestId: input.requestId,
             turnId,
+            model: mediaModel,
             reasoningSummary: reasoningSummaryParts.join(""),
             partialContent: streamedContent,
+            userMessage: failureUserMessage(),
             error
           });
           throw error;
+        }
+      }
+      // Last line before the chat agent loop: pinned video/image/music/OCR specialty must not
+      // fall through (gateway returns empty assistant content or specialty 400s).
+      if (!isModelAutoSelection(input.model)) {
+        const pinnedOption = (specialtyModels.find(
+          (item) => String(item.model || "").trim().toLowerCase() === String(input.model || "").trim().toLowerCase()
+        ) ?? {
+          model: String(input.model || "").trim(),
+          label: String(input.model || "").trim(),
+          provider: "",
+          capabilities: [] as string[]
+        });
+        if (isSpecializedNonChatModel(pinnedOption)) {
+          const wantsMedia = (
+            (isImageGenerationCapableModel(pinnedOption) && looksLikeImageGenerationRequest(latestUserRequest))
+            || (isVideoCapableModel(pinnedOption) && looksLikeVideoGenerationRequest(latestUserRequest))
+            || (isMusicCapableModel(pinnedOption) && looksLikeMusicGenerationRequest(latestUserRequest))
+          ) && Boolean(this.dependencies.runMediaGeneration);
+          if (!wantsMedia) {
+            const pinned = String(input.model || "").trim();
+            const guidance = [
+              `「${pinned}」是专项能力模型（视频/生图/音乐/OCR/搜索等），不能作为普通对话模型使用。`,
+              "请点「新对话」，改选普通对话模型（如 5.6 luna / DeepSeek）后重发；不要对旧失败卡片点「重试并从断点继续」。",
+              "若要生成视频/图片，请写清生成意图，或用 Auto / 右侧媒体 Tools。"
+            ].join("\n");
+            emitReasoningSummary(`${guidance}\n`);
+            sendWhileRendererAlive(sender, this.dependencies.streamChannel, {
+              requestId: input.requestId,
+              delta: "",
+              reset: true
+            });
+            sendWhileRendererAlive(sender, this.dependencies.streamChannel, {
+              requestId: input.requestId,
+              delta: guidance
+            });
+            const result: ModelChatResult = {
+              content: guidance,
+              reasoningSummary: reasoningSummaryParts.join(""),
+              toolCalls: [],
+              webSearchCalls: [],
+              citations: []
+            };
+            await this.dependencies.persistSuccess({
+              workspace,
+              thread,
+              turnId,
+              model: pinned,
+              latestUserRequest,
+              result,
+              reasoningSummary: reasoningSummaryParts.join(""),
+              nativeWebSearches: [],
+              waitingForApproval: false,
+              saveRuntimeState: (summary) => this.dependencies.saveRuntimeState(runtime, workspace, thread, summary),
+              rememberExchange: runtime.rememberExchangeWithShadow.bind(runtime),
+              getMemories: () => runtime.getMemories()
+            });
+            this.dependencies.publishActivity({
+              type: "complete",
+              title: "已拦截专项模型对话",
+              detail: guidance.slice(0, 400)
+            }, input.requestId);
+            return result;
+          }
         }
       }
       const autoSkillEnabled = Boolean(await this.dependencies.isAutoSkillEnabled?.());
@@ -668,7 +969,7 @@ export class ModelChatService {
         emitReasoningSummary(`本轮使用 Skill：${loadedSkillResult.disclosure}\n`);
       }
       emitReasoningSummary("正在准备上下文与执行计划…\n");
-      const relevantMemories = runtime.searchMemories(latestUserRequest, { limit: 5 });
+      const relevantMemories = runtime.searchMemories(latestUserRequest, { limit: recallMemoryLimit() });
       const localKnowledgeText = typeof this.dependencies.loadLocalKnowledgeText === "function"
         ? await this.dependencies.loadLocalKnowledgeText({
           workspace,
@@ -798,6 +1099,7 @@ export class ModelChatService {
           writtenArtifacts,
           workspacePath: workspace.path,
           threadId: thread.id,
+          sceneKey: String(thread.brainWorkspaceKey || workspace.brainWorkspaceKey || ""),
           latestUserRequest: executionRequestContext,
           goalSnapshot: centralSkillNames.some((name) => isGovernmentResearchWritingSkill(name))
             ? this.dependencies.getGoalSnapshot(thread.id)
@@ -822,7 +1124,7 @@ export class ModelChatService {
                 this.dependencies.onHostModelProgress?.();
               }
             }
-            sender.send(this.dependencies.streamChannel, payload);
+            sendWhileRendererAlive(sender, this.dependencies.streamChannel, payload);
           },
           publishRetry: (requestId: string, attempt: number, maxAttempts: number, delayMs: number) => this.dependencies.publishActivity({
             type: "run",
@@ -845,6 +1147,33 @@ export class ModelChatService {
               this.dependencies.confirmGovernmentSpecificationFromChat!(thread.id, options)
             : undefined,
           flushBoundaryEvents,
+          recoverFromContextOverflow: async () => {
+            const recovered = await this.dependencies.prepareContext({
+              workspace,
+              thread,
+              state,
+              messages: input.messages,
+              persistedAt,
+              turnId,
+              loadedSkills: loadedSkillResult.loadedLocalSkills,
+              disclosedSkills: loadedSkillResult.disclosedSkills,
+              recalledMemories: relevantMemories,
+              modelInput: input,
+              abortSignal: abortController.signal,
+              setRuntimeState: (nextState) => runtime.setThreadState(nextState),
+              forceCompact: true
+            });
+            state = recovered.state;
+            requestMessages = recovered.requestMessages as typeof requestMessages;
+            return {
+              messages: recovered.requestMessages.map((message) => ({
+                role: message.role,
+                content: message.content,
+                reasoningSummary: message.reasoningSummary,
+                attachments: message.attachments
+              }))
+            };
+          },
           modelFallback: isAutoModelFallbackEnabled(prepared.autoDecision)
             ? {
                 enabled: true,
@@ -871,7 +1200,7 @@ export class ModelChatService {
         this.dependencies.observeAgentEvents?.(input.requestId, loopRun.agentEvents);
         this.dependencies.attachSkillDisclosure(input.requestId, loopRun.skillDisclosure);
         for (const update of reconcileStreamedContent(streamedContent, loopRun.canonicalContent)) {
-          sender.send(this.dependencies.streamChannel, { requestId: input.requestId, ...update });
+          sendWhileRendererAlive(sender, this.dependencies.streamChannel, { requestId: input.requestId, ...update });
         }
         result = loopRun.result;
         if (this.dependencies.isCanceled(input.requestId)) {
@@ -922,8 +1251,10 @@ export class ModelChatService {
           thread,
           requestId: input.requestId,
           turnId,
+          model: input.model,
           reasoningSummary: reasoningSummaryParts.join(""),
           partialContent: streamedContent,
+          userMessage: failureUserMessage(),
           error
         });
         await this.dependencies.repairOrphanToolCalls?.({

@@ -9,6 +9,12 @@ import { registerModelConfigIpcHandlers } from "./model-config-ipc.js";
 import { ModelConfigService } from "./model-config-service.js";
 import { registerBrowserIpcHandlers } from "./browser-ipc.js";
 import { BrowserPreviewService } from "./browser-preview-service.js";
+import {
+  BrowserDockedPreviewService,
+  forwardBrowserPageMark,
+  forwardBrowserPreviewNavigated,
+  resolveBrowserPageMarkPreloadPath
+} from "./browser-docked-preview.js";
 import { registerPolicyIpcHandlers } from "./policy-ipc.js";
 import { isInternalChatWorkspace } from "./internal-chat-workspace.js";
 
@@ -53,6 +59,8 @@ interface DesktopIntegrationIpcCompositionDeps {
   writeRootConfig: (config: any) => Promise<any>;
   isPrivateModelCredentialConfigured: () => Promise<boolean>;
   getActiveDesktopPreferences: () => Promise<any>;
+  getMainWindow: () => any;
+  getAppDirectory: () => string;
   ensurePreviewWindow: (url: string) => any;
   closePreviewWindow: () => void;
   capturePreviewWindow: () => Promise<any>;
@@ -214,6 +222,13 @@ export function registerDesktopIntegrationIpcComposition(deps: DesktopIntegratio
       await shell.openExternal(url);
     }
   });
+  const browserDockedPreviewService = new BrowserDockedPreviewService({
+    getMainWindow: deps.getMainWindow,
+    getPreloadPath: () => resolveBrowserPageMarkPreloadPath(deps.getAppDirectory()),
+    getPreferences: deps.getActiveDesktopPreferences,
+    onPageMark: (mark) => forwardBrowserPageMark(deps.getMainWindow(), mark),
+    onNavigated: (payload) => forwardBrowserPreviewNavigated(deps.getMainWindow(), payload)
+  });
   registerBrowserIpcHandlers({
     openPreview: (url) => browserPreviewService.open(url),
     closePreview: () => browserPreviewService.close(),
@@ -230,7 +245,13 @@ export function registerDesktopIntegrationIpcComposition(deps: DesktopIntegratio
     upsertContact: (input) => deps.upsertBrowserContact(input),
     removeContact: (id) => deps.removeBrowserContact(id),
     getCdpAccess: () => deps.getBrowserCdpAccess(),
-    probeSiteTools: () => deps.probeBrowserSiteTools()
+    probeSiteTools: () => deps.probeBrowserSiteTools(),
+    dockPreview: (input) => browserDockedPreviewService.dock(input),
+    setPreviewBounds: (bounds) => browserDockedPreviewService.setBounds(bounds),
+    hideDockedPreview: () => browserDockedPreviewService.hide(),
+    goBackPreview: () => browserDockedPreviewService.goBack(),
+    goForwardPreview: () => browserDockedPreviewService.goForward(),
+    reloadPreview: () => browserDockedPreviewService.reload()
   });
   registerPolicyIpcHandlers({
     getRules: deps.readPolicyRules,

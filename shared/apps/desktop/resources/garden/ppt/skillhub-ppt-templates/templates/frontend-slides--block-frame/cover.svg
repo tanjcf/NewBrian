@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#000000"/>
+  <rect x="0" y="0" width="18" height="720" fill="#F7CB46"/>
+  <rect x="980" y="0" width="300" height="720" fill="#F7CB46" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#F7CB46" opacity=".35"/>
+  <text x="72" y="118" fill="#F7CB46" font-size="22" font-family="Microsoft YaHei, sans-serif">网页幻灯片</text>
+  <text x="72" y="320" fill="#FFFFFF" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">Block Frame</text>
+  <text x="72" y="390" fill="#FFFFFF" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">Neobrutalist deck with pastel-neon color blocks and chunky black borders.</text>
+  <rect x="72" y="430" width="160" height="8" fill="#F7CB46"/>
+  <text x="72" y="640" fill="#FFFFFF" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">Anything that should feel pop-graphic and design-led: indie SaaS launches, agency credentials, creative reviews, brand redesigns. Also a strong unexpected pick for tech, finance, or research when the speaker wants to land as confident and contemporary rather than buttoned-up.</text>
+</svg>

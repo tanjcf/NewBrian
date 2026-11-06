@@ -43,6 +43,18 @@ test("opens a catalog workspace through the finite terminal command", async () =
   assert.deepEqual(events, ["spawn:wt.exe:-d|C:\\project"]);
 });
 
+test("launches office apps without treating the workspace folder as a document", async () => {
+  const { service, events } = makeService({
+    getTools: () => [{ id: "word", label: "Microsoft Word", kind: "office", icon: "WD", available: true, appName: "Microsoft Word", commands: ["WINWORD.EXE"] }],
+    resolveToolCommand: () => "C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE"
+  });
+  assert.deepEqual(await service.openTool({ toolId: "word" }), {
+    ok: true,
+    detail: "已在 Microsoft Word 中打开当前项目。"
+  });
+  assert.deepEqual(events, ["spawn:C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE:"]);
+});
+
 test("rejects missing workspaces and unavailable native tools", async () => {
   const { service } = makeService({
     readWorkspaces: async () => [],

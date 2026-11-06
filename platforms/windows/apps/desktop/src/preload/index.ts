@@ -62,6 +62,7 @@ import type {
   DesktopBootstrapStatus,
   DesktopAuthChangeEmailInput,
   DesktopAuthChangePasswordInput,
+  DesktopAuthUpdateProfileInput,
   DesktopAuthLoginInput,
   DesktopAuthAlipayQrLoginInput,
   DesktopAuthSendCodeInput,
@@ -177,7 +178,7 @@ import {
   type DesktopWindowTypeTextInput
 } from "../shared/desktop-window-control-contract.js";
 
-contextBridge.exposeInMainWorld("newbrain", {
+const newbrainApi = {
   windowControl: {
     list: (): Promise<DesktopWindowInfo[]> => ipcRenderer.invoke(desktopWindowControlIpcChannels.list),
     activate: (input: DesktopWindowTarget): Promise<{ activated: true; targetWindow: number }> =>
@@ -206,6 +207,12 @@ contextBridge.exposeInMainWorld("newbrain", {
   getBrainDraft: (input: BrainConversationGetInput): Promise<{ content: string; updatedAt: string } | null> => ipcRenderer.invoke(brainWorkspaceIpcChannels.draftGet, input),
   saveBrainDraft: (input: BrainDraftSaveInput): Promise<{ ok: boolean }> => ipcRenderer.invoke(brainWorkspaceIpcChannels.draftSave, input),
   listBrainFiles: (input: BrainProjectGetInput): Promise<BrainFileDto[]> => ipcRenderer.invoke(brainWorkspaceIpcChannels.fileList, input),
+  getDocumentCanvasSession: (input: BrainProjectGetInput) => ipcRenderer.invoke(brainWorkspaceIpcChannels.documentCanvasGet, input),
+  saveDocumentCanvasSession: (input: { projectId: string; session: Record<string, unknown> }) => ipcRenderer.invoke(brainWorkspaceIpcChannels.documentCanvasSave, input),
+  extractDocumentCanvasStyle: (input: { projectId: string; fileName: string; bytesBase64: string }) => ipcRenderer.invoke(brainWorkspaceIpcChannels.documentCanvasExtractStyle, input),
+  confirmDocumentCanvasStyle: (input: { projectId: string; styleCard: Record<string, unknown>; pinToProject?: boolean }) => ipcRenderer.invoke(brainWorkspaceIpcChannels.documentCanvasConfirmStyle, input),
+  confirmDocumentCanvasExport: (input: { projectId: string; format: "pptx" | "docx" | "pdf"; sidecarPath?: string }) => ipcRenderer.invoke(brainWorkspaceIpcChannels.documentCanvasConfirmExport, input),
+  listPptSkillHubTemplates: () => ipcRenderer.invoke(brainWorkspaceIpcChannels.documentCanvasListTemplates),
   registerBrainFile: (input: BrainFileRegisterInput): Promise<BrainFileDto> => ipcRenderer.invoke(brainWorkspaceIpcChannels.fileRegister, input),
   ingestBrainFile: (input: BrainDocumentIngestInput): Promise<BrainDocumentIngestResult> => ipcRenderer.invoke(brainWorkspaceIpcChannels.fileIngest, input),
   listBrainTasks: (input: BrainProjectGetInput): Promise<BrainTaskDto[]> => ipcRenderer.invoke(brainWorkspaceIpcChannels.taskList, input),
@@ -386,6 +393,8 @@ contextBridge.exposeInMainWorld("newbrain", {
   loginWithAlipayQr: (input: DesktopAuthAlipayQrLoginInput): Promise<DesktopAuthStatus> => ipcRenderer.invoke(desktopIpcChannels.auth.loginWithAlipayQr, input),
   changeAuthPassword: (input: DesktopAuthChangePasswordInput): Promise<{ ok: boolean; detail: string }> => ipcRenderer.invoke(desktopIpcChannels.auth.changePassword, input),
   changeAuthEmail: (input: DesktopAuthChangeEmailInput): Promise<{ ok: boolean; detail: string; email: string }> => ipcRenderer.invoke(desktopIpcChannels.auth.changeEmail, input),
+  updateAccountProfile: (input: DesktopAuthUpdateProfileInput): Promise<{ ok: boolean; user?: Record<string, unknown>; local?: boolean }> =>
+    ipcRenderer.invoke(desktopIpcChannels.auth.updateProfile, input),
   logoutAuth: (): Promise<DesktopAuthStatus> => ipcRenderer.invoke(desktopIpcChannels.auth.logout),
   getNextWorkItem: () => ipcRenderer.invoke(desktopIpcChannels.holon.getNextWorkItem),
   startWorkItem: (input: StartHolonWorkItemInput) => ipcRenderer.invoke(desktopIpcChannels.holon.startWorkItem, input),
@@ -421,6 +430,8 @@ contextBridge.exposeInMainWorld("newbrain", {
   getDesktopPreferences: (): Promise<DesktopPreferences> => ipcRenderer.invoke(desktopIpcChannels.preferences.get),
   saveDesktopPreferences: (preferences: DesktopPreferences): Promise<DesktopPreferences> =>
     ipcRenderer.invoke(desktopIpcChannels.preferences.save, preferences),
+  getPetIdentityPins: (plan?: string): Promise<{ ok?: boolean; pins?: Array<Record<string, unknown>> }> =>
+    ipcRenderer.invoke("desktop:pet:identity-pins", plan),
   getDesktopBootstrapStatus: (): Promise<DesktopBootstrapStatus> => ipcRenderer.invoke(desktopIpcChannels.bootstrap.getStatus),
   startDesktopBootstrap: (): Promise<DesktopBootstrapStatus> => ipcRenderer.invoke(desktopIpcChannels.bootstrap.start),
   retryDesktopCondaBootstrap: (): Promise<DesktopBootstrapStatus> => ipcRenderer.invoke(desktopIpcChannels.bootstrap.retryConda),
@@ -499,8 +510,8 @@ contextBridge.exposeInMainWorld("newbrain", {
     ipcRenderer.invoke(desktopIpcChannels.workspace.add, input),
   createBlankWorkspace: (input: CreateBlankWorkspaceInput): Promise<WorkspaceCatalogItem[]> =>
     ipcRenderer.invoke(desktopIpcChannels.workspace.createBlank, input),
-  selectWorkspaceFolder: (): Promise<string | null> =>
-    ipcRenderer.invoke(desktopIpcChannels.workspace.selectFolder),
+  selectWorkspaceFolder: (input?: { defaultPath?: string; title?: string }): Promise<string | null> =>
+    ipcRenderer.invoke(desktopIpcChannels.workspace.selectFolder, input ?? {}),
   selectComposerImages: (): Promise<{
     attachments: ComposerAttachment[];
     skipped: Array<{ name: string; reason: string }>;
@@ -513,6 +524,10 @@ contextBridge.exposeInMainWorld("newbrain", {
   getPathForFile: (file: File): string => webUtils.getPathForFile(file),
   saveComposerClipboardFile: (input: SaveComposerClipboardFileInput): Promise<ComposerAttachment> =>
     ipcRenderer.invoke(desktopIpcChannels.composer.saveClipboardFile, input),
+  getComposerDraft: (input: { key: string }): Promise<{ content: string; updatedAt: string } | null> =>
+    ipcRenderer.invoke(desktopIpcChannels.composer.getDraft, input),
+  saveComposerDraft: (input: { key: string; content: string }): Promise<{ ok: boolean; deleted: boolean; content: string }> =>
+    ipcRenderer.invoke(desktopIpcChannels.composer.saveDraft, input),
   getDeliveryPreferences: () => ipcRenderer.invoke(desktopIpcChannels.deliveryPreferences.get),
   clearDeliveryPreferences: (input?: { scope?: "thread" | "project" | "both" } | "thread" | "project" | "both") =>
     ipcRenderer.invoke(desktopIpcChannels.deliveryPreferences.clear, input ?? "both"),
@@ -617,6 +632,14 @@ contextBridge.exposeInMainWorld("newbrain", {
   openBrowserPreview: (url?: string): Promise<{ ok: boolean; url: string }> => ipcRenderer.invoke(desktopIpcChannels.browser.openPreview, url),
   closeBrowserPreview: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(desktopIpcChannels.browser.closePreview),
   captureBrowserPreview: (): Promise<{ ok: boolean; path: string; url: string }> => ipcRenderer.invoke(desktopIpcChannels.browser.capturePreview),
+  dockBrowserPreview: (input: { url?: string; bounds?: { x: number; y: number; width: number; height: number } }): Promise<{ ok: boolean; url: string }> =>
+    ipcRenderer.invoke(desktopIpcChannels.browser.dockPreview, input),
+  setBrowserPreviewBounds: (bounds: { x: number; y: number; width: number; height: number }): Promise<{ ok: boolean }> =>
+    ipcRenderer.invoke(desktopIpcChannels.browser.setPreviewBounds, bounds),
+  hideDockedBrowserPreview: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(desktopIpcChannels.browser.hideDockedPreview),
+  goBackBrowserPreview: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(desktopIpcChannels.browser.goBackPreview),
+  goForwardBrowserPreview: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(desktopIpcChannels.browser.goForwardPreview),
+  reloadBrowserPreview: (): Promise<{ ok: boolean }> => ipcRenderer.invoke(desktopIpcChannels.browser.reloadPreview),
   clearBrowserBrowsingData: (): Promise<{ ok: boolean; detail: string }> =>
     ipcRenderer.invoke(desktopIpcChannels.browser.clearBrowsingData),
   listBrowserHistory: (): Promise<Array<{ id: string; url: string; title: string; visitedAt: string }>> =>
@@ -747,17 +770,59 @@ contextBridge.exposeInMainWorld("newbrain", {
     ipcRenderer.on(desktopIpcChannels.events.dataWorkspaceUpdated, handler);
     return () => ipcRenderer.removeListener(desktopIpcChannels.events.dataWorkspaceUpdated, handler);
   },
+  onBrowserPageMark: (listener: (payload: {
+    instruction: string;
+    url: string;
+    title: string;
+    tag: string;
+    selector: string;
+    component: string;
+    stack: string[];
+    text: string;
+    styles: Record<string, string>;
+  }) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: {
+      instruction: string;
+      url: string;
+      title: string;
+      tag: string;
+      selector: string;
+      component: string;
+      stack: string[];
+      text: string;
+      styles: Record<string, string>;
+    }) => listener(payload);
+    ipcRenderer.on(desktopIpcChannels.events.browserPageMark, handler);
+    return () => ipcRenderer.removeListener(desktopIpcChannels.events.browserPageMark, handler);
+  },
+  onBrowserPreviewNavigated: (listener: (payload: { url: string; title: string }) => void): (() => void) => {
+    const handler = (_event: Electron.IpcRendererEvent, payload: { url: string; title: string }) => listener(payload);
+    ipcRenderer.on(desktopIpcChannels.events.browserPreviewNavigated, handler);
+    return () => ipcRenderer.removeListener(desktopIpcChannels.events.browserPreviewNavigated, handler);
+  },
   getTerminalSession: (): Promise<TerminalSessionSnapshot> => ipcRenderer.invoke(desktopIpcChannels.terminal.getSession),
   writeTerminalInput: (input: string): Promise<TerminalSessionSnapshot> => ipcRenderer.invoke(desktopIpcChannels.terminal.writeInput, input),
   restartTerminalSession: (): Promise<TerminalSessionSnapshot> => ipcRenderer.invoke(desktopIpcChannels.terminal.restartSession),
+  resizeTerminalSession: (cols: number, rows: number): Promise<TerminalSessionSnapshot> => ipcRenderer.invoke(desktopIpcChannels.terminal.resizeSession, { cols, rows }),
   onTerminalUpdate: (listener: (snapshot: TerminalSessionSnapshot) => void) => {
     const subscription = (_event: Electron.IpcRendererEvent, snapshot: TerminalSessionSnapshot) => listener(snapshot);
     ipcRenderer.on(desktopIpcChannels.terminal.update, subscription);
     return () => ipcRenderer.removeListener(desktopIpcChannels.terminal.update, subscription);
+  },
+  onTerminalData: (listener: (chunk: string) => void) => {
+    const subscription = (_event: Electron.IpcRendererEvent, payload: { chunk?: string } | string) => {
+      listener(typeof payload === "string" ? payload : String(payload?.chunk ?? ""));
+    };
+    ipcRenderer.on(desktopIpcChannels.terminal.data, subscription);
+    return () => ipcRenderer.removeListener(desktopIpcChannels.terminal.data, subscription);
   },
   callMcpTool: (input: McpToolCallInput): Promise<McpToolCallResult> =>
     ipcRenderer.invoke(desktopIpcChannels.mcp.callTool, input),
   chatWithModel: (input: ModelChatInput) => ipcRenderer.invoke(desktopIpcChannels.model.chat, input),
   cancelModelRequest: (input?: CancelModelRequestInput) => ipcRenderer.invoke(desktopIpcChannels.model.cancelRequest, input),
   guideModelRequest: (input: GuideModelRequestInput) => ipcRenderer.invoke(desktopIpcChannels.model.guideRequest, input)
-});
+};
+
+contextBridge.exposeInMainWorld("newbrain", newbrainApi);
+
+export type NewbrainApi = typeof newbrainApi;

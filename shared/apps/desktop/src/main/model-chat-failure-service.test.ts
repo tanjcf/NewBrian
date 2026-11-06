@@ -24,6 +24,23 @@ function fixture() {
   return { service, events, metadata, reports, state };
 }
 
+test("persistFailure inserts a missing user message before the failure assistant row", async () => {
+  const state = fixture();
+  await state.service.persistFailure({
+    workspace: { id: "ws" },
+    thread: { id: "thread" },
+    requestId: "request-missing-user",
+    turnId: "turn-missing-user",
+    reasoningSummary: "",
+    userMessage: { id: "user-1", content: "请继续", createdAt: "2026-07-17T00:00:00.000Z" },
+    error: new Error("gateway failed")
+  });
+  assert.equal(state.state.messages[0]?.role, "user");
+  assert.equal(state.state.messages[0]?.content, "请继续");
+  assert.equal(state.state.messages[1]?.role, "assistant");
+  assert.equal(state.state.messages[1]?.id, "request-missing-user");
+});
+
 test("persists a canonical cancellation event and failed metadata", async () => {
   const state = fixture();
   await state.service.persistCancellation({ id: "ws" }, { id: "thread" }, "turn");

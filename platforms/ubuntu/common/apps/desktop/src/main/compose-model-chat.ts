@@ -24,6 +24,9 @@ import { buildGovernmentWritingInitialPlan } from "./government-goal-workflow.js
 import type { GovernmentWritingSpecificationService } from "./government-writing-specification-service.js";
 import { registerGoalRuntimeTools } from "./goal-runtime-registration.js";
 import { executeMediaGenerationTurn } from "./media-generation-turn.js";
+import { executeDocumentSpecialtyTurn } from "./document-specialty-turn.js";
+import { executeWithMediaAuthenticationRetry } from "./media-auth-retry.js";
+import { readFile } from "node:fs/promises";
 import { ModelChatAgentLoopService } from "./model-chat-agent-loop-service.js";
 import { createModelChatCompositionBindings } from "./model-chat-composition-bindings.js";
 import { ModelChatContextService } from "./model-chat-context-service.js";
@@ -531,6 +534,7 @@ export function composeAndRegisterModelChat(deps: MacModelChatCompositionDeps): 
     loadProjectOs: async ({ workspace }) => loadProjectOsInstruction(workspace.path),
     loadSkills: (input) => modelChatSkillService.load(input),
     prepareContext: (input) => modelChatContextService.prepare(input as never) as never,
+    persistIncomingUserTurn: (input) => modelChatContextService.persistIncomingUserTurn(input as never),
     buildSystemPrompt: (input) => buildModelChatSystemPrompt(input as never),
     getAuthorizedModels: () => deps.getCachedAuthorizedModels(),
     updateModelContext: (input) => modelChatContextService.updateModelContext(input),
@@ -581,6 +585,38 @@ export function composeAndRegisterModelChat(deps: MacModelChatCompositionDeps): 
           void deps.appendDesktopDebugLog(message);
           void deps.appendDiagnosticsLog(message);
         }
+      });
+      return { content: result.content };
+    },
+    getAuthorizedModelsForSpecialty: () => deps.getCachedAuthorizedModels() as never,
+    runDocumentSpecialty: async (input) => {
+      let baseUrl = await deps.readGatewayBaseUrl();
+      const authState = await deps.readDesktopAuthState();
+      const authSelection = selectModelRequestAuth(authState as never, "");
+      let bearerToken = authSelection.bearerToken;
+      if (!bearerToken) {
+        bearerToken = resolveDevE2eBearerToken();
+      }
+      if (authSelection.useGatewayBaseUrl) baseUrl = await deps.readGatewayBaseUrl();
+      if (!bearerToken) {
+        throw new Error("文档专项能力需要已登录的网关凭证。");
+      }
+      if (!baseUrl) {
+        throw new Error("文档专项能力需要已配置的模型网关地址。");
+      }
+      const result = await executeWithMediaAuthenticationRetry({
+        initialToken: bearerToken,
+        refreshAccessToken: deps.refreshDesktopAccessToken ?? (async () => ""),
+        execute: (activeBearerToken) => executeDocumentSpecialtyTurn({
+          kind: input.kind,
+          gatewayBaseUrl: baseUrl,
+          bearerToken: activeBearerToken,
+          model: input.model,
+          attachments: input.attachments,
+          readFileBytes: (filePath) => readFile(filePath),
+          signal: input.signal,
+          onProgress: input.onProgress
+        })
       });
       return { content: result.content };
     },

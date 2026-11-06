@@ -1,6 +1,16 @@
+export interface DesktopIdentityBadge {
+  kind?: string;
+  id?: string;
+  label?: string;
+  title?: string;
+}
+
 export interface DesktopAuthApiUser {
   id?: string;
   name?: string;
+  display_name?: string;
+  nickname?: string;
+  avatar?: string;
   email?: string;
   idp?: string;
   iat?: number;
@@ -8,6 +18,8 @@ export interface DesktopAuthApiUser {
   acr?: string;
   mfa?: boolean;
   role?: string;
+  plan?: string;
+  badges?: DesktopIdentityBadge[];
 }
 
 export interface DesktopAuthApiAccount {
@@ -26,6 +38,8 @@ export interface DesktopAuthUserState {
   id?: string;
   email?: string;
   display_name?: string;
+  nickname?: string;
+  avatar?: string;
   idp?: string;
   iat?: number;
   amr?: string[];
@@ -34,6 +48,7 @@ export interface DesktopAuthUserState {
   role?: string;
   plan?: string;
   avatar_text?: string;
+  badges?: DesktopIdentityBadge[];
 }
 
 function computeAvatarText(value: string) {
@@ -53,38 +68,81 @@ function inferPlanLabel(role: string) {
   return role.trim().toLowerCase() === "admin" ? "管理员" : "已登录";
 }
 
+function readBadges(input?: DesktopIdentityBadge[]) {
+  if (!Array.isArray(input)) return [];
+  return input
+    .map((item) => ({
+      kind: String(item?.kind || "").trim(),
+      id: String(item?.id || "").trim(),
+      label: String(item?.label || "").trim(),
+      title: String(item?.title || "").trim()
+    }))
+    .filter((item) => item.label);
+}
+
+export function isStoredCustomAvatar(value?: string) {
+  const normalized = String(value || "").trim();
+  if (/^https?:\/\//i.test(normalized)) return true;
+  return normalized.startsWith("data:image/") && normalized.length > 400;
+}
+
+/** Keep an uploaded photo when a later profile payload only has a gender preset or nothing. */
+export function keepStoredIdentityAvatar(next?: string, previous?: string) {
+  const incoming = String(next || "").trim();
+  const stored = String(previous || "").trim();
+  if (isStoredCustomAvatar(incoming)) return incoming;
+  if (isStoredCustomAvatar(stored)) return stored;
+  return incoming || stored;
+}
+
 export function buildDesktopAuthUser(input?: DesktopAuthUserState) {
   const email = input?.email?.trim() || "";
   const displayName = input?.display_name?.trim() || email || "用户";
   const role = input?.role?.trim() || "user";
+  const plan = input?.plan?.trim() || inferPlanLabel(role);
+  const badges = readBadges(input?.badges);
   return {
     id: input?.id?.trim() || "",
     email,
     display_name: displayName,
+    nickname: input?.nickname?.trim() || "",
+    avatar: input?.avatar?.trim() || "",
     idp: input?.idp?.trim() || "",
     iat: typeof input?.iat === "number" ? input.iat : undefined,
     amr: Array.isArray(input?.amr) ? input.amr.filter((item): item is string => typeof item === "string") : [],
     acr: input?.acr?.trim() || "",
     mfa: Boolean(input?.mfa),
     role,
-    plan: input?.plan?.trim() || inferPlanLabel(role),
-    avatar_text: input?.avatar_text?.trim() || computeAvatarText(displayName || email || role)
+    plan,
+    avatar_text: input?.avatar_text?.trim() || computeAvatarText(displayName || email || role),
+    badges: badges.length
+      ? badges
+      : plan
+        ? [{ kind: "plan", id: plan, label: plan === "已登录" ? "体验" : plan, title: "当前套餐" }]
+        : []
   };
 }
 
 export function buildDesktopAuthUserFromApi(payloadUser?: DesktopAuthApiUser, fallbackEmail = "") {
+  const displayName = typeof payloadUser?.display_name === "string" && payloadUser.display_name.trim()
+    ? payloadUser.display_name
+    : typeof payloadUser?.name === "string"
+      ? payloadUser.name
+      : typeof payloadUser?.email === "string" ? payloadUser.email : fallbackEmail;
   return buildDesktopAuthUser({
     id: typeof payloadUser?.id === "string" ? payloadUser.id : "",
     email: typeof payloadUser?.email === "string" ? payloadUser.email : fallbackEmail,
-    display_name: typeof payloadUser?.name === "string"
-      ? payloadUser.name
-      : typeof payloadUser?.email === "string" ? payloadUser.email : fallbackEmail,
+    display_name: displayName,
+    nickname: typeof payloadUser?.nickname === "string" ? payloadUser.nickname : "",
+    avatar: typeof payloadUser?.avatar === "string" ? payloadUser.avatar : "",
     idp: typeof payloadUser?.idp === "string" ? payloadUser.idp : "",
     iat: typeof payloadUser?.iat === "number" ? payloadUser.iat : undefined,
     amr: Array.isArray(payloadUser?.amr) ? payloadUser.amr.filter((item): item is string => typeof item === "string") : [],
     acr: typeof payloadUser?.acr === "string" ? payloadUser.acr : "",
     mfa: Boolean(payloadUser?.mfa),
-    role: typeof payloadUser?.role === "string" ? payloadUser.role : "user"
+    role: typeof payloadUser?.role === "string" ? payloadUser.role : "user",
+    plan: typeof payloadUser?.plan === "string" ? payloadUser.plan : "",
+    badges: payloadUser?.badges
   });
 }
 

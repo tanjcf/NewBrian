@@ -74,3 +74,19 @@ test("forces on-disk write tools when user asks for real implementation", async 
   assert.match(instruction, /workspace\.write_file/);
   assert.match(instruction, /Listing file paths/);
 });
+
+test("native tool contract documents tools.resolve for long-tail schemas", () => {
+  const instruction = buildNativeToolSystemInstruction("inspect the repository", "win32");
+  assert.match(instruction, /tools\.resolve/);
+  assert.match(instruction, /Long-tail tools/);
+  assert.match(instruction, /action=describe/);
+});
+
+test("presentation contract prefers html drafts and imagePlaceholder", () => {
+  const instruction = buildNativeToolSystemInstruction("做一份汇报PPT", "win32");
+  assert.match(instruction, /format=html/);
+  assert.match(instruction, /imagePlaceholder/);
+  assert.match(instruction, /outputs\/drafts/);
+  assert.match(instruction, /confirm export/i);
+  assert.match(instruction, /\.ppt-template-prompt\.md/);
+});

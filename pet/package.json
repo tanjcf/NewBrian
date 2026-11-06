@@ -1,0 +1,24 @@
+{
+  "name": "xinxin-pet",
+  "version": "0.1.0",
+  "private": true,
+  "description": "芯芯桌宠：MySQL 后端 + 出图台",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "node src/start.cjs",
+    "server": "node server/index.js",
+    "test": "node --test server/growth.test.js",
+    "db:up": "docker compose up -d"
+  },
+  "dependencies": {
+    "mysql2": "^3.24.6"
+  },
+  "devDependencies": {
+    "electron": "35.2.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "electron"
+    ]
+  }
+}

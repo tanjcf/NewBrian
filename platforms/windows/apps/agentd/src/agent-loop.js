@@ -6,6 +6,14 @@ import {
   resolveLoopDetectionConfig,
   shouldEmitLoopWarning
 } from "./tool-loop-detection.js";
+import { createCapabilityBudgetTracker } from "./capability-budget.js";
+import {
+  TOOLS_RESOLVE_NAME,
+  buildVisibleToolDefinitions,
+  executeToolsResolve,
+  isDeferredTool,
+  measureToolSurface
+} from "./capability-budget-tool-surface.js";
 
 function parseArguments(value) {
   if (value && typeof value === "object") return value;
@@ -27,20 +35,22 @@ export function resolveMaxSteps(value) {
   return Math.floor(n);
 }
 
-function recentToolLoopBlockMessage(messages) {
-  for (let index = messages.length - 1; index >= 0; index -= 1) {
+function recentNoProgressDetail(messages) {
+  const failures = [];
+  for (let index = messages.length - 1; index >= 0 && failures.length < 3; index -= 1) {
     const message = messages[index];
     if (message?.role !== "tool") continue;
     try {
       const parsed = JSON.parse(String(message.content ?? ""));
-      if (parsed?.deniedReason === "tool-loop" && parsed?.output) {
-        return String(parsed.output);
-      }
+      if (parsed?.ok === true) continue;
+      const output = String(parsed?.output ?? "").replace(/\s+/g, " ").trim().slice(0, 180);
+      if (!output) continue;
+      failures.push(`${String(message.name || "tool")}: ${output}`);
     } catch {
       // ignore malformed tool payloads
     }
   }
-  return "";
+  return failures.reverse().join(" | ");
 }
 
 function toolMessage(call, result) {
@@ -134,8 +144,10 @@ export class AgentLoop {
     this.abortSignal = input.abortSignal ?? null;
     this.allowedToolNames = input.allowedToolNames == null ? null : new Set(input.allowedToolNames);
     this.loopDetection = resolveLoopDetectionConfig(input.loopDetection);
-    /** Codex-like stall abort: consecutive tool steps with zero ok=true results. */
+    /** Reported only. A step with no ok=true result stays in the turn so the model can change approach. Identical-call circuit breakers stop real loops. */
     this.noProgressStepLimit = Math.max(2, Number(input.noProgressStepLimit) || 4);
+    this.sceneKey = String(input.sceneKey || "");
+    this.capabilityBudget = createCapabilityBudgetTracker(input.capabilityBudget || {});
     this.reset();
   }
 
@@ -149,6 +161,11 @@ export class AgentLoop {
     this.toolLoopState = createToolLoopState();
     this.consecutiveNoProgressSteps = 0;
     this.stepMadeProgress = false;
+    this.promotedDeferredNames = new Set();
+    this.toolSurfaceLogged = false;
+    if (this.capabilityBudget) {
+      this.capabilityBudget = createCapabilityBudgetTracker({ limits: this.capabilityBudget.limits });
+    }
   }
 
   steer(input) {
@@ -215,7 +232,9 @@ export class AgentLoop {
       steps: this.steps,
       messages: structuredClone(this.messages),
       pending,
-      finalContent: this.finalContent
+      finalContent: this.finalContent,
+      sceneKey: this.sceneKey,
+      promotedDeferredNames: [...this.promotedDeferredNames]
     };
   }
 
@@ -230,6 +249,8 @@ export class AgentLoop {
     this.pending = null;
     this.pendingSteering = [];
     this.toolLoopState = createToolLoopState();
+    this.promotedDeferredNames = new Set(snapshot.promotedDeferredNames || []);
+    if (snapshot.sceneKey) this.sceneKey = String(snapshot.sceneKey);
     if (snapshot.status === "awaiting-approval") {
       const call = snapshot.pending?.call;
       const descriptor = call?.name ? this.toolRegistry.get(call.name) : null;
@@ -245,21 +266,30 @@ export class AgentLoop {
   }
 
   toolDefinitions() {
-    return this.toolRegistry.list().filter((tool) =>
-      this.allowedToolNames == null || this.allowedToolNames.has(tool.name)
-    ).map((tool) => ({
-      type: "function",
-      name: tool.name,
-      description: tool.description,
-      parameters: tool.inputSchema,
-      strict: true
-    }));
+    const surfaceInput = {
+      tools: this.toolRegistry.list(),
+      allowedToolNames: this.allowedToolNames,
+      sceneKey: this.sceneKey,
+      promotedNames: this.promotedDeferredNames,
+      catalogWidth: this.capabilityBudget?.limits?.toolCatalogWidth
+    };
+    if (this.capabilityBudget?.consumeLog?.()) {
+      this.onEvent({
+        type: "capability_budget",
+        payload: {
+          sceneKey: this.sceneKey || "",
+          limits: this.capabilityBudget.limits,
+          ...measureToolSurface(surfaceInput)
+        }
+      });
+    }
+    return buildVisibleToolDefinitions(surfaceInput);
   }
 
   recordToolOutcome(call, result) {
     this.messages.push(toolMessage(call, result));
     this.onEvent({ type: "tool_result", payload: { callId: call.id, name: call.name, result } });
-    if (result?.deniedReason === "tool-loop") {
+    if (result?.ok === true || result?.deniedReason === "tool-loop" || result?.deniedReason === "capability-budget") {
       this.stepMadeProgress = true;
     }
     return result;
@@ -268,6 +298,33 @@ export class AgentLoop {
   async processToolCalls(calls) {
     for (let index = 0; index < calls.length; index += 1) {
       const rawCall = calls[index];
+      if (rawCall.name === TOOLS_RESOLVE_NAME) {
+        if (this.allowedToolNames != null && this.allowedToolNames.size === 0) {
+          this.messages.push(toolMessage(rawCall, { ok: false, output: `Tool is disabled for this task: ${rawCall.name}` }));
+          this.onEvent({ type: "tool_denied", payload: { call: rawCall, authorization: { decision: "deny", source: "task-tool-allowlist" } } });
+          continue;
+        }
+        let resolveArgs;
+        try {
+          resolveArgs = parseArguments(rawCall.arguments);
+        } catch (error) {
+          this.messages.push(toolMessage(rawCall, { ok: false, output: error.message }));
+          continue;
+        }
+        const resolveCall = { id: rawCall.id, name: rawCall.name, arguments: resolveArgs };
+        this.onEvent({ type: "tool_call", payload: resolveCall });
+        const resolveResult = executeToolsResolve({
+          args: resolveArgs,
+          tools: this.toolRegistry.list(),
+          allowedToolNames: this.allowedToolNames,
+          sceneKey: this.sceneKey,
+          promotedNames: this.promotedDeferredNames,
+          catalogWidth: this.capabilityBudget?.limits?.toolCatalogWidth
+        });
+        for (const name of resolveResult.promotedNames || []) this.promotedDeferredNames.add(name);
+        this.recordToolOutcome(resolveCall, { ok: resolveResult.ok, output: resolveResult.output });
+        continue;
+      }
       if (this.allowedToolNames != null && !this.allowedToolNames.has(rawCall.name)) {
         this.messages.push(toolMessage(rawCall, { ok: false, output: `Tool is disabled for this task: ${rawCall.name}` }));
         this.onEvent({ type: "tool_denied", payload: { call: rawCall, authorization: { decision: "deny", source: "task-tool-allowlist" } } });
@@ -277,6 +334,10 @@ export class AgentLoop {
       if (!descriptor) {
         this.messages.push(toolMessage(rawCall, { ok: false, output: `Unknown tool: ${rawCall.name}` }));
         continue;
+      }
+      if (isDeferredTool(descriptor, { sceneKey: this.sceneKey })) {
+        this.promotedDeferredNames.add(rawCall.name);
+        this.onEvent({ type: "tool_surface_promoted", payload: { name: rawCall.name, implicit: true } });
       }
       let args;
       try {
@@ -410,28 +471,10 @@ export class AgentLoop {
           payload: {
             step: this.steps,
             consecutiveNoProgressSteps: this.consecutiveNoProgressSteps,
-            limit: this.noProgressStepLimit
+            limit: this.noProgressStepLimit,
+            detail: recentNoProgressDetail(this.messages)
           }
         });
-        if (this.consecutiveNoProgressSteps >= this.noProgressStepLimit) {
-          this.status = "failed";
-          this.onEvent({
-            type: "agent_loop_failed",
-            payload: {
-              reason: "no_progress",
-              consecutiveNoProgressSteps: this.consecutiveNoProgressSteps,
-              steps: this.steps
-            }
-          });
-          {
-            const loopBlockMessage = recentToolLoopBlockMessage(this.messages);
-            throw new Error(
-              loopBlockMessage
-                ? `Agent loop stalled: ${loopBlockMessage}`
-                : `Agent loop stalled: no tool progress across ${this.consecutiveNoProgressSteps} consecutive steps.`
-            );
-          }
-        }
       }
     }
     this.status = "failed";
@@ -441,6 +484,23 @@ export class AgentLoop {
 
   async execute(call, loopWarningMessage) {
     this.assertNotCancelled();
+    const descriptor = this.toolRegistry.get(call.name);
+    if (call.name === "agent.delegate") {
+      const spawnGate = this.capabilityBudget?.noteSpawn?.();
+      if (spawnGate && spawnGate.allowed === false) {
+        const result = { ok: false, output: spawnGate.reason, deniedReason: "capability-budget" };
+        this.onEvent({ type: "capability_budget_exceeded", payload: { call, reason: "spawn_children" } });
+        this.recordToolOutcome(call, result);
+        return result;
+      }
+    }
+    const riskGate = this.capabilityBudget?.noteHighRisk?.(descriptor);
+    if (riskGate && riskGate.allowed === false) {
+      const result = { ok: false, output: riskGate.reason, deniedReason: "capability-budget" };
+      this.onEvent({ type: "capability_budget_exceeded", payload: { call, reason: "high_risk_ops" } });
+      this.recordToolOutcome(call, result);
+      return result;
+    }
     let result = await this.toolRegistry.invoke(call.name, call.arguments, this.toolContext);
     if (result?.ok === true) this.stepMadeProgress = true;
     if (loopWarningMessage) {

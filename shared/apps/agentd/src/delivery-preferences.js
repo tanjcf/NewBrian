@@ -8,7 +8,7 @@ export const DOCUMENT_STYLE_DOMAIN = "document.style";
 export const DELIVERY_PREFERENCES_FILENAME = "delivery-preferences.json";
 
 const SCOPES = new Set(["turn", "thread", "project"]);
-const SOURCES = new Set(["user_explicit", "user_correction", "learning_answer", "inferred"]);
+const SOURCES = new Set(["user_explicit", "user_correction", "learning_answer", "inferred", "user_template"]);
 
 /** Map Chinese / friendly names to Word/PDF font family names. */
 const FONT_ALIASES = {

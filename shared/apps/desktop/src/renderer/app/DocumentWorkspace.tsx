@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { DocumentCanvasPanel } from "./DocumentCanvasPanel";
 
 type DocumentView = "project" | "outline" | "body" | "references" | "slides" | "review";
 
@@ -19,6 +20,9 @@ type DocumentWorkspaceProps = {
   onPreviewChangeSet: (changeSet: any) => void;
   onReviewChangeSet: (changeSet: any, status: "ACCEPTED" | "REJECTED") => void;
   onExportChangeSet: (changeSet: any) => void;
+  projectId?: string;
+  onCanvasStatus?: (message: string) => void;
+  onOpenCanvasFile?: (relativePath: string) => void;
 };
 
 function anchorTitle(anchor: any) {
@@ -42,6 +46,9 @@ export function DocumentWorkspace(props: DocumentWorkspaceProps) {
     <header className="brain-video-header"><div><span>文档创作</span><strong>{props.activeView === "project" ? "项目与文件" : props.activeView === "outline" ? "大纲" : props.activeView === "body" ? "正文" : props.activeView === "references" ? "引用" : props.activeView === "slides" ? "PPT" : "审校与导出"}</strong></div><small>{activeFile ? `${activeFile.logicalName} · 版本 ${activeFile.versionNo}` : "尚未选择文档"}</small></header>
 
     {props.activeView === "project" ? <section className="brain-document-overview"><article><span>项目文档</span><strong>{props.files.length}</strong></article><article><span>结构锚点</span><strong>{props.availableAnchors.length}</strong></article><article><span>待处理标注</span><strong>{fileAnnotations.filter((item) => item.status === "OPEN").length}</strong></article><button type="button" onClick={props.onOpenFiles}>打开通用文件面板</button></section> : null}
+    {props.projectId && (props.activeView === "project" || props.activeView === "body") ? <DocumentCanvasPanel projectId={props.projectId} mode="document" onStatus={props.onCanvasStatus} onOpenDraft={props.onOpenCanvasFile} /> : null}
+    {props.projectId && props.activeView === "slides" ? <DocumentCanvasPanel projectId={props.projectId} mode="slides" onStatus={props.onCanvasStatus} onOpenDraft={props.onOpenCanvasFile} /> : null}
+    {props.projectId && props.activeView === "review" ? <DocumentCanvasPanel projectId={props.projectId} mode="export" onStatus={props.onCanvasStatus} onOpenDraft={props.onOpenCanvasFile} /> : null}
 
       {["outline", "body", "references", "slides"].includes(props.activeView) ? <>
       <section className="brain-document-toolbar"><select aria-label="选择文档" value={activeFile?.id || ""} onChange={(event) => { const file = props.files.find((item) => item.id === event.target.value); if (file) props.onSelectFile(file); }}><option value="">选择文档</option>{props.files.map((file) => <option key={file.id} value={file.id}>{file.logicalName}</option>)}</select><button type="button" disabled={!activeFile} className={props.annotationActive ? "active" : ""} onClick={props.onToggleAnnotation}>{props.annotationActive ? "退出标注模式" : "在中央预览标注"}</button></section>

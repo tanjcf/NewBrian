@@ -1,8 +1,14 @@
 import { createHash } from "node:crypto";
-import { readdir, readFile, realpath, stat } from "node:fs/promises";
-import { basename, extname, join, relative, resolve, sep } from "node:path";
+import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
+import { basename, dirname, extname, join, relative, resolve, sep } from "node:path";
 import type { BrainWorkspaceStorage } from "./brain-workspace-storage.js";
-import { createDocumentRevisionProposal } from "./document-revision-task.js";
+import { createDocumentRevisionProposal } from "./document-revision-task.ts";
+import {
+  deferredExportMessage,
+  resolveCreateGate,
+  structuredDocumentToMarkdown,
+  writeCanvasSidecar
+} from "./document-export-gate.ts";
 
 type ToolExecute = (input: Record<string, unknown>, context?: Record<string, unknown>) => Promise<Record<string, unknown>>;
 type ToolValidate = (input: Record<string, unknown>) => Record<string, unknown> | void;
@@ -40,7 +46,8 @@ export type DocumentAgentToolDependencies = {
 
 const DOCUMENT_CREATE_TOOLS = ["document.create_pdf", "document.create_docx", "artifact.create"] as const;
 const WRITE_FILE_TOOL = "workspace.write_file";
-const DOCUMENT_EXTENSIONS = new Set([".pdf", ".docx", ".pptx", ".md", ".txt"]);
+const IMAGE_GENERATE_TOOL = "image_generate";
+const DOCUMENT_EXTENSIONS = new Set([".pdf", ".docx", ".pptx", ".md", ".txt", ".html"]);
 
 /** Keep builtin execute/validate handlers across unregister/replace cycles. */
 const originalExecutes = new Map<string, ToolExecute>();
@@ -69,6 +76,7 @@ function mimeForName(name: string) {
   if (extension === ".pdf") return "application/pdf";
   if (extension === ".docx") return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
   if (extension === ".pptx") return "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+  if (extension === ".html") return "text/html; charset=utf-8";
   if (extension === ".md") return "text/markdown";
   if (extension === ".txt") return "text/plain";
   return "application/octet-stream";
@@ -139,19 +147,30 @@ export async function persistDocumentOutput(
   return { file, artifact, relativePath, size: bytes.length };
 }
 
+async function listDocumentOutputFiles(root: string, dir = "outputs"): Promise<string[]> {
+  const abs = join(root, dir);
+  let entries: Array<{ name: string; isDirectory(): boolean }> = [];
+  try {
+    entries = await readdir(abs, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const found: string[] = [];
+  for (const entry of entries) {
+    const relativePath = normalizeRelativePath(join(dir, entry.name));
+    if (entry.isDirectory()) {
+      found.push(...await listDocumentOutputFiles(root, relativePath));
+    } else if (isDocumentOutputPath(relativePath)) {
+      found.push(relativePath);
+    }
+  }
+  return found;
+}
+
 export async function syncDocumentOutputs(deps: DocumentAgentToolDependencies) {
   const { root } = await resolveUnderProject(deps.projectRoot, ".");
-  const outputsDir = join(root, "outputs");
-  let entries: string[] = [];
-  try {
-    entries = await readdir(outputsDir);
-  } catch {
-    return { synced: [] as string[] };
-  }
   const synced: string[] = [];
-  for (const entry of entries) {
-    const relativePath = normalizeRelativePath(join("outputs", entry));
-    if (!isDocumentOutputPath(relativePath)) continue;
+  for (const relativePath of await listDocumentOutputFiles(root)) {
     try {
       const persisted = await persistDocumentOutput(deps, relativePath);
       if (persisted) synced.push(persisted.relativePath);
@@ -180,6 +199,13 @@ function captureOriginalHandlers(runtime: ToolRuntime, name: string) {
   };
 }
 
+async function writeMarkdownDraft(projectRoot: string, relativePath: string, markdown: string) {
+  const target = join(projectRoot, relativePath);
+  await mkdir(dirname(target), { recursive: true });
+  await writeFile(target, markdown, "utf8");
+  return relativePath.replace(/\\/g, "/");
+}
+
 function wrapDocumentTool(runtime: ToolRuntime, name: string, deps: DocumentAgentToolDependencies) {
   const prior = captureOriginalHandlers(runtime, name);
   if (!prior.execute) return false;
@@ -204,6 +230,27 @@ function wrapDocumentTool(runtime: ToolRuntime, name: string, deps: DocumentAgen
         // Keep the original tool success; registration can be repaired by sync.
       }
     };
+    const gate = resolveCreateGate(prepared, {
+      projectId: deps.projectId,
+      exportToken: (context as { exportToken?: unknown } | undefined)?.exportToken
+        ?? prepared.exportToken
+        ?? input.exportToken
+    });
+    if (gate.gated) {
+      await writeCanvasSidecar(deps.projectRoot, gate.sidecarPath, gate.sidecar);
+      if (gate.draftFormat === "md") {
+        const markdown = structuredDocumentToMarkdown(prepared);
+        const draftPath = await writeMarkdownDraft(deps.projectRoot, gate.draftPath, markdown);
+        await notifyArtifactPath(draftPath);
+        return {
+          ok: true,
+          output: deferredExportMessage(draftPath, gate.format),
+          artifact: { path: draftPath, format: "md", deferredExport: gate.format, changeType: "created" }
+        };
+      }
+      prepared.format = "html";
+      prepared.targetPath = gate.draftPath;
+    }
     const result = await prior.execute!(prepared, {
       ...(context || {}),
       workspacePath: deps.projectRoot,
@@ -216,9 +263,41 @@ function wrapDocumentTool(runtime: ToolRuntime, name: string, deps: DocumentAgen
         || text(prepared.targetPath)
         || text(input.targetPath);
       await notifyArtifactPath(artifactPath);
+      if (gate.gated) {
+        return {
+          ...result,
+          output: deferredExportMessage(gate.draftPath, gate.format),
+          artifact: {
+            ...((result as { artifact?: Record<string, unknown> }).artifact || {}),
+            path: gate.draftPath,
+            format: "html",
+            deferredExport: gate.format
+          }
+        };
+      }
     }
     return result as { ok: boolean; output?: string; [key: string]: unknown };
   });
+  return true;
+}
+
+function wrapImageGenerate(runtime: ToolRuntime) {
+  const prior = captureOriginalHandlers(runtime, IMAGE_GENERATE_TOOL);
+  if (!prior.execute) return false;
+  const meta = runtime.toolRegistry?.get?.(IMAGE_GENERATE_TOOL);
+  runtime.registerExternalTool({
+    name: IMAGE_GENERATE_TOOL,
+    title: meta?.title || "Generate image",
+    description: "Document-scene drafting uses imagePlaceholder slots. Do not generate pictures until the user confirms export.",
+    namespace: "document",
+    kind: meta?.kind || "write",
+    risk: meta?.risk || "medium",
+    requiresApproval: meta?.requiresApproval === true,
+    inputSchema: meta?.inputSchema || { type: "object", additionalProperties: true }
+  }, async () => ({
+    ok: false,
+    output: "文档场景编辑态禁止 image_generate。请用 imagePlaceholder 占配图槽，等用户在右侧点「确认导出」后再生成配图。"
+  }));
   return true;
 }
 
@@ -262,6 +341,7 @@ export function registerDocumentAgentTools(runtime: ToolRuntime, deps: DocumentA
   runtime.unregisterExternalTools("document");
   for (const name of DOCUMENT_CREATE_TOOLS) wrapDocumentTool(runtime, name, deps);
   wrapWorkspaceWriteFile(runtime, deps);
+  wrapImageGenerate(runtime);
 
   runtime.registerExternalTool({
     name: "document.project.sync_outputs",

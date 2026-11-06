@@ -83,6 +83,9 @@ export type RunMediaGenerationInput = CreateMediaGenerationInput & {
 export type AutoMediaToolName = "image_generate" | "video_generate" | "music_generate";
 
 export const DEFAULT_AUTO_MEDIA_POLL_INTERVAL_MS = 1_500;
+/** Transient Cloudflare/origin wait timeouts on long video jobs. */
+export const MEDIA_GATEWAY_TIMEOUT_RETRY_LIMIT = 2;
+export const MEDIA_GATEWAY_TIMEOUT_RETRY_BASE_MS = 3_000;
 
 export class MediaGenerationHttpError extends Error {
   readonly status: number;
@@ -108,6 +111,30 @@ export const MEDIA_GENERATION_AUTH_USER_MESSAGE =
 /** Clear Chinese guidance when spring-app has no authorised image/video/music model (HTTP 404). */
 export const MEDIA_GENERATION_MISSING_MODEL_USER_MESSAGE =
   "当前套餐没有可用的媒体生成模型。请管理员在「模型配置」启用对应能力（图片：混元生图 hy-image-v3；视频/音乐：已开通的 TokenHub 模型），并确认套餐已授权该模型。";
+
+/**
+ * Cloudflare/origin wait timeout while a long media (especially video) job runs.
+ * Must not be mistaken for missing model or login failure.
+ */
+export const MEDIA_GENERATION_GATEWAY_TIMEOUT_USER_MESSAGE =
+  "视频/媒体生成网关等待上游超时（HTTP 524/504，常见于视频大模型长任务）。不是登录失效，也不是缺少视频模型。脚本与分镜进度已保留；请稍后重试本镜，或先用静态字卡占位后再补动态镜头。";
+
+const MEDIA_GENERATION_GATEWAY_TIMEOUT_RE =
+  /Auto\s*媒体工具失败[（(]\s*(?:504|524)\s*[）)]|查询 Auto 媒体任务失败[（(]\s*(?:504|524)\s*[）)]|提交.*生成任务失败[（(]\s*(?:504|524)\s*[）)]|HTTP\s*(?:504|524)\b|cloudflare.*524|a timeout occurred|gateway.?timeout|模型网关等待上游响应超时/i;
+
+export function isMediaGenerationGatewayTimeoutError(error: unknown): boolean {
+  if (error instanceof MediaGenerationHttpError && (error.status === 504 || error.status === 524)) {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error ?? "");
+  return MEDIA_GENERATION_GATEWAY_TIMEOUT_RE.test(message);
+}
+
+export function mapMediaGenerationGatewayTimeoutUserMessage(error: unknown): string | null {
+  return isMediaGenerationGatewayTimeoutError(error)
+    ? MEDIA_GENERATION_GATEWAY_TIMEOUT_USER_MESSAGE
+    : null;
+}
 
 /**
  * Map media gateway auth refusals to a user-facing Chinese message.
@@ -452,6 +479,30 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+function isGatewayTimeoutHttpStatus(status: number): boolean {
+  return status === 504 || status === 524;
+}
+
+async function withGatewayTimeoutRetries<T>(
+  label: string,
+  signal: AbortSignal | undefined,
+  run: () => Promise<T>
+): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= MEDIA_GATEWAY_TIMEOUT_RETRY_LIMIT; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      lastError = error;
+      const retryable = isMediaGenerationGatewayTimeoutError(error);
+      if (!retryable || attempt >= MEDIA_GATEWAY_TIMEOUT_RETRY_LIMIT) throw error;
+      const delayMs = MEDIA_GATEWAY_TIMEOUT_RETRY_BASE_MS * (attempt + 1);
+      await sleep(delayMs, signal);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(`${label} failed`);
+}
+
 /**
  * Query spring-app Auto media tool job snapshot (`/v1/auto/tools/jobs/{id}`).
  */
@@ -469,20 +520,34 @@ export async function getAutoMediaToolJob(input: {
     threadId: input.threadId,
     requestId: input.requestId
   };
-  const response = await fetchImpl(`${base}/auto/tools/jobs/${encodeURIComponent(input.jobId)}`, {
-    method: "GET",
-    headers: withSpringCorrelationHeaders({
-      Authorization: `Bearer ${input.bearerToken}`,
-      Accept: "application/json"
-    }, correlation),
-    signal: input.signal
-  });
-  const payload = await readJson(response);
-  if (!response.ok) {
-    const record = asRecord(payload);
-    const message = String(record?.message ?? record?.error ?? `HTTP ${response.status}`);
-    throw new Error(`查询 Auto 媒体任务失败（${response.status}）：${message}`);
-  }
+  const payload = await withGatewayTimeoutRetries(
+    "auto/tools/jobs",
+    input.signal,
+    async () => {
+      const next = await fetchImpl(`${base}/auto/tools/jobs/${encodeURIComponent(input.jobId)}`, {
+        method: "GET",
+        headers: withSpringCorrelationHeaders({
+          Authorization: `Bearer ${input.bearerToken}`,
+          Accept: "application/json"
+        }, correlation),
+        signal: input.signal
+      });
+      const body = await readJson(next);
+      if (!next.ok) {
+        const record = asRecord(body);
+        const message = String(record?.message ?? record?.error ?? `HTTP ${next.status}`);
+        if (isGatewayTimeoutHttpStatus(next.status)) {
+          throw new MediaGenerationHttpError(
+            next.status,
+            `查询 Auto 媒体任务失败（${next.status}）：${message}`,
+            body
+          );
+        }
+        throw new Error(`查询 Auto 媒体任务失败（${next.status}）：${message}`);
+      }
+      return body;
+    }
+  );
   reportCorrelation("auto/tools/jobs", correlation, payload, input.onCorrelationMismatch);
   const record = asRecord(payload) ?? {};
   const job = parseGenerationJobSnapshot({
@@ -541,23 +606,47 @@ export async function runAutoMediaTool(
   }, correlation);
   if (input.idempotencyKey) headers["Idempotency-Key"] = input.idempotencyKey;
   let response: Response;
+  let payload: unknown;
   try {
-    response = await fetchImpl(`${base}/auto/tools/invoke`, {
-      method: "POST",
-      headers,
-      signal: input.signal,
-      body: JSON.stringify(withSpringCorrelationBody({
-        name: input.toolName,
-        arguments: argumentsBody,
-        idempotency_key: input.idempotencyKey,
-        wait: waitOnServer
-      }, correlation))
-    });
+    ({ response, payload } = await withGatewayTimeoutRetries(
+      "auto/tools/invoke",
+      input.signal,
+      async () => {
+        let next: Response;
+        try {
+          next = await fetchImpl(`${base}/auto/tools/invoke`, {
+            method: "POST",
+            headers,
+            signal: input.signal,
+            body: JSON.stringify(withSpringCorrelationBody({
+              name: input.toolName,
+              arguments: argumentsBody,
+              idempotency_key: input.idempotencyKey,
+              wait: waitOnServer
+            }, correlation))
+          });
+        } catch (error) {
+          const detail = error instanceof Error ? error.message : String(error);
+          throw new Error(`调用 Auto 媒体工具失败：${detail}`);
+        }
+        const body = await readJson(next);
+        if (!next.ok && next.status !== 202 && isGatewayTimeoutHttpStatus(next.status)) {
+          const record = asRecord(body);
+          const message = String(record?.message ?? record?.error ?? `HTTP ${next.status}`);
+          throw new MediaGenerationHttpError(
+            next.status,
+            `Auto 媒体工具失败（${next.status}）：${message}`,
+            body
+          );
+        }
+        return { response: next, payload: body };
+      }
+    ));
   } catch (error) {
+    if (error instanceof MediaGenerationHttpError) throw error;
     const detail = error instanceof Error ? error.message : String(error);
     throw new Error(`调用 Auto 媒体工具失败：${detail}`);
   }
-  const payload = await readJson(response);
   if (response.status === 404) {
     // A domain 404 (for example, no authorised video model) must not be
     // mistaken for an old Spring build without Auto tools. Probe the tool

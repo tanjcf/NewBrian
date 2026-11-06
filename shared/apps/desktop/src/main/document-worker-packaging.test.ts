@@ -16,7 +16,7 @@ test("packages the isolated document worker and parser dependencies on every des
     assert.match(manifest.scripts.prebuild, /sync-document-worker\.mjs/);
     const resources = manifest.build.extraResources as Array<{ from?: string; to?: string }>;
     assert.ok(resources.some((resource) => resource.from === "document-worker.js" && resource.to === "document-worker.js"), relativePath);
-    for (const dependency of ["jszip", "exceljs", "pdf-parse", "pdfjs-dist"]) {
+    for (const dependency of ["jszip", "exceljs", "fast-csv", "@fast-csv", "pdf-parse", "pdfjs-dist"]) {
       assert.ok(manifest.build.files.includes(`node_modules/${dependency}/**`), `${relativePath} must package ${dependency}`);
     }
   }

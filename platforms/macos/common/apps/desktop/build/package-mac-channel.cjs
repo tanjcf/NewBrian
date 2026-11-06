@@ -65,24 +65,15 @@ function rewriteCompiledEndpoints(gatewayBaseUrl, previewUrl) {
   return rewritten;
 }
 
-function rustTargetForPackageArch(arch) {
-  if (process.platform === "darwin" && arch !== process.arch) {
-    return arch === "arm64" ? "aarch64-apple-darwin" : "x86_64-apple-darwin";
-  }
-  return String(process.env.BRAIN_CORE_TARGET || "").trim();
-}
-
-function ensureRustCore(arch) {
+function ensureRustCore() {
   if (existsSync(rustCoreBinary) && statSync(rustCoreBinary).size > 0) {
     console.log(`Reusing staged Rust Core: ${rustCoreBinary}`);
     return;
   }
-  const rustTarget = rustTargetForPackageArch(arch);
   run(process.execPath, [join(repoRoot, "scripts", "build-rust-core.mjs")], {
     env: {
       ...process.env,
-      CARGO_TARGET_DIR: join(repoRoot, "rust", "brain-core", "target"),
-      ...(rustTarget ? { BRAIN_CORE_TARGET: rustTarget } : {})
+      CARGO_TARGET_DIR: join(repoRoot, "rust", "brain-core", "target")
     }
   });
 }
@@ -119,7 +110,6 @@ function moveTestArtifacts(releaseDir, version, arch) {
 
 const { channel, arch } = parseArgs(process.argv.slice(2));
 const isProduction = channel === "production";
-const allowUnsigned = process.env.NEWBRAIN_ALLOW_UNSIGNED === "true";
 const { gatewayBaseUrl, previewUrl } = resolveChannelEndpoints(channel);
 const channelSlug = channel;
 const version = desktopPackage.version;
@@ -132,7 +122,7 @@ console.log(`Preview endpoint: ${previewUrl}`);
 
 process.env.NEWBRAIN_PACKAGE_CHANNEL = channel;
 preparePackageResources(channel);
-ensureRustCore(arch);
+ensureRustCore();
 run("pnpm", ["run", "build"]);
 const rewritten = rewriteCompiledEndpoints(gatewayBaseUrl, previewUrl);
 console.log(`Rewrote local defaults for the ${channel} channel in ${rewritten} out/ file(s)`);
@@ -146,18 +136,18 @@ const builderArgs = [
   builderArchFlag,
   `--config.directories.output=release/${channelSlug}`,
   `--config.extraMetadata.version=${version}`,
-  `--config.artifactName=NewBrain Mac-\${version}-\${arch}${isProduction && allowUnsigned ? "-production-unsigned" : ""}.\${ext}`
+  `--config.artifactName=NewBrain Mac-\${version}-\${arch}.\${ext}`
 ];
 const electronDist = resolveElectronDist(arch);
 if (electronDist) builderArgs.push(`--config.electronDist=${electronDist}`);
-if (!isProduction || allowUnsigned) {
+if (!isProduction) {
   builderArgs.push("-c.mac.notarize=false", "-c.mac.identity=null");
 }
 
 run(process.execPath, builderArgs, {
   env: {
     ...process.env,
-    CSC_IDENTITY_AUTO_DISCOVERY: !isProduction || allowUnsigned ? "false" : process.env.CSC_IDENTITY_AUTO_DISCOVERY
+    CSC_IDENTITY_AUTO_DISCOVERY: isProduction ? process.env.CSC_IDENTITY_AUTO_DISCOVERY : "false"
   }
 });
 

@@ -65,6 +65,35 @@ test("selects model credentials with explicit secure precedence", () => {
   assert.equal(authPolicy.selectModelRequestAuth(null, " ").source, "none");
 });
 
+test("spring-app ChatGPT/Codex catalog auth ignores client API keys", () => {
+  const previousBypass = process.env.NEWBRAIN_E2E_AUTH_BYPASS;
+  const previousBaseUrl = process.env.NEWBRAIN_MODEL_BASE_URL;
+  const previousDebugPort = process.env.NEWBRAIN_E2E_REMOTE_DEBUG_PORT;
+  delete process.env.NEWBRAIN_E2E_AUTH_BYPASS;
+  delete process.env.NEWBRAIN_MODEL_BASE_URL;
+  delete process.env.NEWBRAIN_E2E_REMOTE_DEBUG_PORT;
+  try {
+    assert.deepEqual(authPolicy.selectGatewayModelRequestAuth({
+      mode: "desktop_token", access_token: " desk-token "
+    }), {
+      source: "desktop_access_token", bearerToken: "desk-token", useGatewayBaseUrl: true
+    });
+    assert.equal(
+      authPolicy.selectGatewayModelRequestAuth(null).source,
+      "none",
+      "catalog GPT/Codex must not fall back to a pasted sk-"
+    );
+    assert.equal(authPolicy.selectModelRequestAuth(null, "sk-user").source, "configured_api_key");
+  } finally {
+    if (previousBypass === undefined) delete process.env.NEWBRAIN_E2E_AUTH_BYPASS;
+    else process.env.NEWBRAIN_E2E_AUTH_BYPASS = previousBypass;
+    if (previousBaseUrl === undefined) delete process.env.NEWBRAIN_MODEL_BASE_URL;
+    else process.env.NEWBRAIN_MODEL_BASE_URL = previousBaseUrl;
+    if (previousDebugPort === undefined) delete process.env.NEWBRAIN_E2E_REMOTE_DEBUG_PORT;
+    else process.env.NEWBRAIN_E2E_REMOTE_DEBUG_PORT = previousDebugPort;
+  }
+});
+
 test("E2E remote-debug session injects Auto bearer without MODEL_BASE_URL env", () => {
   const previousBypass = process.env.NEWBRAIN_E2E_AUTH_BYPASS;
   const previousBaseUrl = process.env.NEWBRAIN_MODEL_BASE_URL;
@@ -135,18 +164,22 @@ test("builds wire-specific model request payloads", () => {
   assert.equal("messages" in responses, false);
   const chat = protocol.buildModelRequestPayload({ ...common, wireApi: "chat.completions" });
   assert.equal(chat.stream, true, "chat/agent Chat Completions calls must default to SSE");
-  assert.equal(chat.temperature, 0.7);
+  assert.equal(chat.reasoning_effort, "high");
+  assert.equal("thinking" in chat, false, "Sub2API/OpenAI Chat Completions reject DeepSeek thinking.type");
+  assert.equal("temperature" in chat, false);
   assert.equal("input" in chat, false);
   assert.equal("store" in chat, false);
   const thinkingChat = protocol.buildModelRequestPayload({ ...common, wireApi: "chat.completions", enableThinking: true });
   assert.equal(thinkingChat.stream, true);
-  assert.deepEqual(thinkingChat.thinking, { type: "enabled" });
+  assert.equal("thinking" in thinkingChat, false);
   assert.equal(thinkingChat.reasoning_effort, "high");
   assert.equal("temperature" in thinkingChat, false);
-  const plainResponses = protocol.buildModelRequestPayload({ ...common, wireApi: "responses", enableThinking: false });
+  const plainResponses = protocol.buildModelRequestPayload({
+    ...common, model: "hunyuan-t1-32k", wireApi: "responses", enableThinking: false
+  });
   assert.equal(plainResponses.reasoning, undefined);
   const maasSafe = protocol.buildModelRequestPayload({
-    ...common, wireApi: "responses", enableThinking: false, includeStore: false
+    ...common, model: "hunyuan-t1-32k", wireApi: "responses", enableThinking: false, includeStore: false
   });
   assert.equal("store" in maasSafe, false);
   assert.equal("reasoning" in maasSafe, false);
@@ -154,6 +187,93 @@ test("builds wire-specific model request payloads", () => {
     ...common, wireApi: "chat.completions", enableThinking: false, includeThinkingField: false
   });
   assert.equal("thinking" in chatNoThinkingField, false);
+});
+
+test("keeps Sub2API ChatGPT and Codex Responses effort as low|medium|high|xhigh", () => {
+  assert.equal(protocol.normalizeOpenAiCodexEffort("medium"), "medium");
+  assert.equal(protocol.normalizeOpenAiCodexEffort("xhigh"), "xhigh");
+  assert.equal(protocol.normalizeOpenAiCodexEffort("max"), "xhigh");
+  assert.equal(protocol.isOpenAiCodexIdentity({ model: "gpt-5.4", provider: "openai" }), true);
+  assert.equal(protocol.isOpenAiCodexIdentity({ model: "chatgpt-5", provider: "Sub2API" }), true);
+  assert.equal(protocol.isOpenAiCodexIdentity({ model: "codex-mini", provider: "openai" }), true);
+  assert.equal(protocol.isOpenAiCodexIdentity({ model: "deepseek-v4-pro" }), false);
+
+  const responses = protocol.buildModelRequestPayload({
+    wireApi: "responses",
+    model: "gpt-5.4",
+    upstreamMessages: [{ role: "user", content: "hello" }],
+    disableResponseStorage: true,
+    reasoningEffort: "xhigh",
+    tools: []
+  });
+  assert.deepEqual(responses.reasoning, { effort: "xhigh", summary: "auto" });
+  assert.equal(responses.store, false);
+
+  const mediumAuto = protocol.buildModelRequestPayload({
+    wireApi: "responses",
+    model: "auto",
+    upstreamMessages: [{ role: "user", content: "hello" }],
+    disableResponseStorage: true,
+    reasoningEffort: "medium",
+    alwaysThinking: false,
+    tools: []
+  });
+  assert.deepEqual(mediumAuto.reasoning, { effort: "medium", summary: "auto" });
+
+  const chat = protocol.buildModelRequestPayload({
+    wireApi: "chat.completions",
+    model: "gpt-5.5",
+    upstreamMessages: [{ role: "user", content: "hello" }],
+    disableResponseStorage: true,
+    reasoningEffort: "medium",
+    tools: []
+  });
+  assert.equal(chat.reasoning_effort, "medium");
+  assert.equal("thinking" in chat, false);
+});
+
+test("maps Composer medium/xhigh off onto DeepSeek always-thinking wire values", () => {
+  assert.equal(protocol.normalizeAlwaysThinkingEffort("medium"), "high");
+  assert.equal(protocol.normalizeAlwaysThinkingEffort("xhigh"), "max");
+  assert.equal(protocol.normalizeAlwaysThinkingEffort("none"), "low");
+  assert.equal(protocol.normalizeAlwaysThinkingEffort("low"), "low");
+  assert.equal(protocol.isAlwaysThinkingIdentity({ model: "deepseek-v4-pro" }), true);
+  assert.equal(protocol.isAlwaysThinkingIdentity({ model: "auto", routedModel: "deepseek-v3.2" }), true);
+  assert.equal(protocol.isAlwaysThinkingIdentity({ model: "auto", provider: "腾讯混元" }), false);
+
+  const responses = protocol.buildModelRequestPayload({
+    wireApi: "responses",
+    model: "auto",
+    upstreamMessages: [{ role: "user", content: "hello" }],
+    disableResponseStorage: true,
+    reasoningEffort: "medium",
+    enableThinking: false,
+    alwaysThinking: true,
+    tools: []
+  });
+  assert.deepEqual(responses.reasoning, { effort: "high", summary: "auto" });
+
+  const chat = protocol.buildModelRequestPayload({
+    wireApi: "chat.completions",
+    model: "deepseek-v4-pro",
+    upstreamMessages: [{ role: "user", content: "hello" }],
+    disableResponseStorage: true,
+    reasoningEffort: "xhigh",
+    enableThinking: false,
+    tools: []
+  });
+  assert.deepEqual(chat.thinking, { type: "enabled" });
+  assert.equal(chat.reasoning_effort, "max");
+  assert.equal("temperature" in chat, false);
+});
+
+test("does not retry by turning thinking off after DeepSeek 1210", () => {
+  const raw = '{"error":{"code":"1210","message":"该模型始终思考，不支持关闭思考；请使用 low、high 或 max。"}}event: response.failed data: {"type":"response.failed"}';
+  assert.equal(protocol.isAlwaysThinkingEffortRejection(200, null, raw), true);
+  assert.equal(protocol.shouldRetryModelRequestWithoutThinking(200, null, raw), false);
+  assert.equal(protocol.shouldRetryModelRequestWithoutThinking(400, {
+    error: { message: "The `reasoning_content` in the thinking mode must be passed back to the API." }
+  }), true);
 });
 
 test("serializes tool calls and outputs for both wire protocols", () => {
@@ -247,6 +367,28 @@ test("treats server-side Auto as thinking-capable when the catalog can route the
   }), true, "a previously routed thinking model must decide the next step");
   assert.equal(protocol.requiresThinkingWireProtocol({ provider: "DeepSeek", model: "deepseek-v4-pro" }), true);
   assert.equal(protocol.requiresThinkingWireProtocol({ provider: "openai", model: "gpt-5" }), false);
+  assert.equal(protocol.requiresThinkingWireProtocol({
+    provider: "火山方舟",
+    model: "doubao-seed-character"
+  }), false, "seed-character must not inherit doubao thinking wire (high + disabled)");
+  assert.equal(protocol.requiresThinkingWireProtocol({
+    provider: "火山方舟",
+    model: "doubao-seed-1.6"
+  }), true, "ordinary doubao chat models still use thinking wire");
+
+  const seedCharacterChat = protocol.buildModelRequestPayload({
+    wireApi: "chat.completions",
+    model: "doubao-seed-character",
+    upstreamMessages: [{ role: "user", content: "hello" }],
+    disableResponseStorage: true,
+    reasoningEffort: "high",
+    enableThinking: false,
+    includeThinkingField: true,
+    tools: []
+  });
+  assert.equal("reasoning_effort" in seedCharacterChat, false, "seed-character must not send reasoning_effort");
+  assert.equal("thinking" in seedCharacterChat, false, "seed-character must not send thinking.disabled");
+  assert.equal(seedCharacterChat.temperature, 0.7);
 });
 
 test("detects the thinking-context rejection that must be repaired, not surfaced", () => {
@@ -269,6 +411,20 @@ test("detects the thinking-context rejection that must be repaired, not surfaced
   }), true);
   assert.equal(protocol.shouldRetryModelRequestWithoutThinking(400, payload), true);
   assert.equal(protocol.isUnsupportedRequestShapeGatewayRejection(400, { error: { message: "invalid model" } }), false);
+});
+
+test("treats response.failed as a terminal SSE event", async () => {
+  const body = [
+    'data: {"error":{"code":"1210","message":"该模型始终思考，不支持关闭思考；请使用 low、high 或 max。"}}\n\n',
+    'event: response.failed\n',
+    'data: {"type":"response.failed","response":{"status":"failed","error":{"code":"gateway_stream_error","message":"upstream stream ended without terminal event"}}}\n\n',
+    "data: [DONE]\n\n"
+  ].join("");
+  const result = await responseStream.readModelResponseBody(new Response(body, {
+    headers: { "content-type": "text/event-stream; charset=utf-8" }
+  }), { wireApi: "responses" });
+  assert.equal(result.isEventStream, true);
+  assert.match(result.rawText, /1210/);
 });
 
 test("streams response deltas through a terminal SSE event", async () => {

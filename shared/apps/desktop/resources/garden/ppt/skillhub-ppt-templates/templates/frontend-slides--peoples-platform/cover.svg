@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#F5F2EA"/>
+  <rect x="0" y="0" width="18" height="720" fill="#E89321"/>
+  <rect x="980" y="0" width="300" height="720" fill="#E89321" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#E89321" opacity=".35"/>
+  <text x="72" y="118" fill="#E89321" font-size="22" font-family="Microsoft YaHei, sans-serif">网页幻灯片</text>
+  <text x="72" y="320" fill="#1B1BB0" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">Peoples Platform</text>
+  <text x="72" y="390" fill="#1B1BB0" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">Activist poster energy: blue, orange, red on cream, with Alfa Slab + Caveat Brush.</text>
+  <rect x="72" y="430" width="160" height="8" fill="#E89321"/>
+  <text x="72" y="640" fill="#1B1BB0" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">Anything that should feel honest, loud, and graphic: cultural commentary, manifestos, civic and community decks, design talks, campaign pitches. Excellent for founder-vision moments, mission statements, or any deck — including across industries — that wants protest-poster energy instead of corporate polish.</text>
+</svg>

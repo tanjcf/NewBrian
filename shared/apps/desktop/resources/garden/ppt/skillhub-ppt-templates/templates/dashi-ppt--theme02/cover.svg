@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#0B0618"/>
+  <rect x="0" y="0" width="18" height="720" fill="#A78BFA"/>
+  <rect x="980" y="0" width="300" height="720" fill="#A78BFA" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#A78BFA" opacity=".35"/>
+  <text x="72" y="118" fill="#A78BFA" font-size="22" font-family="Microsoft YaHei, sans-serif">大师PPT</text>
+  <text x="72" y="320" fill="#EDE9FE" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">炫光紫绿风</text>
+  <text x="72" y="390" fill="#EDE9FE" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">炫光紫绿风</text>
+  <rect x="72" y="430" width="160" height="8" fill="#A78BFA"/>
+  <text x="72" y="640" fill="#EDE9FE" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">科技公司创始人、技术负责人</text>
+</svg>

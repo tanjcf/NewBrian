@@ -57,6 +57,7 @@ interface DesktopSessionRuntimeCompositionDeps {
   getTerminalSession: () => any;
   writeTerminalInput: (input: string) => any;
   restartTerminalSession: () => any;
+  resizeTerminalSession?: (cols: number, rows: number) => any;
   cancelSpringTurn?: (input: {
     sessionId: string;
     turnId: string;
@@ -138,6 +139,7 @@ export function registerDesktopSessionRuntimeComposition(deps: DesktopSessionRun
     getSession: deps.getTerminalSession,
     writeInput: deps.writeTerminalInput,
     restartSession: deps.restartTerminalSession,
+    resizeSession: deps.resizeTerminalSession,
     openSystem: (cwd) => runtimeCommandService.openSystemTerminal(cwd)
   });
   registerRuntimeControlIpcHandlers({

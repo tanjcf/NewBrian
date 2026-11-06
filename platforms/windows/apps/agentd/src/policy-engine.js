@@ -332,6 +332,29 @@ export class PolicyEngine {
     if (pathArg && permissionMode !== "full") {
       const targetPath = path.resolve(workspacePath, String(pathArg));
       if (!isWithinWorkspace(workspacePath, targetPath)) {
+        const descriptorKind = normalize(input.descriptor?.kind).toLowerCase();
+        const readInspectionTools = new Set([
+          "workspace.read",
+          "workspace.grep",
+          "workspace.glob",
+          "workspace.search",
+          "workspace.scan",
+          "read",
+          "grep",
+          "glob",
+          "search",
+          "scan"
+        ]);
+        // Outside-workspace read/search must prompt (approval UI), not hard-deny.
+        // Writes and other mutating file tools stay deny-closed.
+        if (descriptorKind === "read" || readInspectionTools.has(toolName)) {
+          return {
+            decision: "ask",
+            source: "builtin",
+            ruleId: "workspace-boundary-read-ask",
+            reason: `读取或搜索工作区外路径需要你确认：${targetPath}`
+          };
+        }
         return {
           decision: "deny",
           source: "builtin",

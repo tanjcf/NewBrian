@@ -357,6 +357,46 @@ export function currentDocumentAnnotations(annotations: BrainAnnotationDto[]) {
   return annotations.filter((item) => !superseded.has(item.id));
 }
 
+export type HtmlSlideElementHit = {
+  elementId: string;
+  role: string;
+  page: number;
+  text: string;
+};
+
+/** Hit-test a same-origin HTML slide iframe for data-element-id under a preview mark. */
+export function hitHtmlSlideElement(
+  iframe: HTMLIFrameElement | null,
+  host: HTMLElement | null,
+  rect: DocumentRect
+): HtmlSlideElementHit | null {
+  const doc = iframe?.contentDocument;
+  if (!iframe || !doc || !host) return null;
+  const iframeBounds = iframe.getBoundingClientRect();
+  const hostBounds = host.getBoundingClientRect();
+  const x = hostBounds.left + rect.x + rect.width / 2 - iframeBounds.left;
+  const y = hostBounds.top + rect.y + rect.height / 2 - iframeBounds.top;
+  const node = doc.elementFromPoint(x, y);
+  if (!node || !(node instanceof Element)) return null;
+  const target = node.closest("[data-element-id]");
+  const pageNode = node.closest("section.page");
+  const pageAttr = pageNode?.getAttribute("data-slide-index") || pageNode?.getAttribute("data-index");
+  const page = Number(pageAttr || 0);
+  return {
+    elementId: target?.getAttribute("data-element-id") || "",
+    role: target?.getAttribute("data-element-role") || "",
+    page: Number.isFinite(page) && page > 0 ? page : Number(pageNode?.getAttribute("data-index") || 0) + 1,
+    text: String(target?.textContent || node.textContent || "").replace(/\s+/g, " ").trim().slice(0, 200)
+  };
+}
+
+export function formatHtmlSlideElementLocation(hit: HtmlSlideElementHit) {
+  const roleLabel = hit.role === "image-slot" ? "配图槽" : hit.role === "title" ? "标题" : hit.role || "元素";
+  const pageLabel = hit.page ? `第 ${hit.page} 页` : "网页幻灯片";
+  const idLabel = hit.elementId ? `元素 ${hit.elementId}` : null;
+  return [pageLabel, roleLabel, idLabel].filter(Boolean).join(" · ");
+}
+
 export function formatAnnotationLocation(annotation: BrainAnnotationDto): string {
   const markLabel = annotation.geometry?.displayIndex
     ? `标记 ${annotation.geometry.displayIndex}`
@@ -383,6 +423,11 @@ export function formatAnnotationLocation(annotation: BrainAnnotationDto): string
   }
   const page = annotationPageNumber(annotation.anchor);
   const pageLabel = page ? `第 ${page} 页` : null;
+  const objectId = String(annotation.anchor.objectId || "");
+  if (/^slide-\d+-/i.test(objectId)) {
+    const role = objectId.includes("image-slot") ? "配图槽" : objectId.includes("title") ? "标题" : "元素";
+    return [pageLabel || "网页幻灯片", role, `元素 ${objectId}`, markLabel].filter(Boolean).join(" · ");
+  }
   return [pageLabel, markLabel, headingLabel].filter(Boolean).join(" · ")
     || annotation.anchor.anchorId;
 }

@@ -32,9 +32,16 @@ import type {
 import { INTERNAL_CHAT_WORKSPACE_ID } from "@codex-forge/protocol";
 import {
   isUserCancelledModelError,
+  mapModelGatewayDesktopAuthUserMessage,
+  mapModelGatewayModelAccessUserMessage,
+  mapModelGatewayOcrTypeUserMessage,
   mapModelGatewayTimeoutUserMessage,
   mapSubscriptionInactiveUserMessage
 } from "../shared/model-user-facing-error.ts";
+import {
+  LOGIN_FAILURE_FALLBACK,
+  normalizeLoginErrorMessage
+} from "./app/login-error-message.ts";
 import {
   SettingsNavIcon,
   SettingsSwitch,
@@ -99,22 +106,18 @@ function normalizeModelErrorMessage(error: unknown) {
     .trim();
   const subscriptionMessage = mapSubscriptionInactiveUserMessage(message);
   if (subscriptionMessage) return subscriptionMessage;
+  const ocrTypeMessage = mapModelGatewayOcrTypeUserMessage(message);
+  if (ocrTypeMessage) return ocrTypeMessage;
+  const desktopAuthMessage = mapModelGatewayDesktopAuthUserMessage(message);
+  if (desktopAuthMessage) return desktopAuthMessage;
+  const modelAccessMessage = mapModelGatewayModelAccessUserMessage(message);
+  if (modelAccessMessage) return modelAccessMessage;
   const gatewayTimeoutMessage = mapModelGatewayTimeoutUserMessage(message);
   if (gatewayTimeoutMessage) return gatewayTimeoutMessage;
   if (/this operation was aborted|aborterror|model request aborted|agent loop was cancelled/i.test(message)) {
     return "上一轮请求已被新消息取代或手动停止。请查看最新回复，或重试上一轮。";
   }
   return message;
-}
-
-function normalizeLoginErrorMessage(error: unknown) {
-  const message = error instanceof Error ? error.message : String(error);
-  return message
-    .replace(/^Error invoking remote method 'phase1:login-auth': Error:\s*/i, "")
-    .replace(/^Error invoking remote method "phase1:login-auth": Error:\s*/i, "")
-    .replace(/^Error invoking remote method 'phase1:send-login-code': Error:\s*/i, "")
-    .replace(/^Error invoking remote method "phase1:send-login-code": Error:\s*/i, "")
-    .trim();
 }
 
 type ReviewChangeFile = {
@@ -1092,10 +1095,14 @@ export function App() {
         agreement_accepted: authStatus.agreement?.enabled ? agreementChecked : true
       });
       setAuthStatus(nextAuthStatus);
-      if (nextAuthStatus.authenticated) {
-        const nextBootstrapStatus = await api.startDesktopBootstrap();
-        setDesktopBootstrapStatus(nextBootstrapStatus);
+      if (!nextAuthStatus.authenticated) {
+        setErrorMessage(
+          String(nextAuthStatus.last_error || "").trim() || LOGIN_FAILURE_FALLBACK
+        );
+        return false;
       }
+      const nextBootstrapStatus = await api.startDesktopBootstrap();
+      setDesktopBootstrapStatus(nextBootstrapStatus);
       setLoginForm((current) => ({
         ...current,
         password: "",
@@ -1104,7 +1111,7 @@ export function App() {
       setLoginCodeCooldownByChannel(clearLoginCodeCooldowns());
       setChatStatus("账号登录成功，已接入真实会话。");
       setErrorMessage("");
-      return nextAuthStatus.authenticated === true;
+      return true;
     } catch (error) {
       setErrorMessage(normalizeLoginErrorMessage(error));
       return false;
@@ -1545,6 +1552,17 @@ export function App() {
         isRetryingCondaBootstrap={isRetryingCondaBootstrap}
       />
     );
+  }
+
+  function openWorkspaceFileWithSystemDefault(path: string) {
+    if (!path || !api?.performWorkspaceFileAction || !selectedWorkspace?.id) return;
+    void api.performWorkspaceFileAction({
+      workspaceId: selectedWorkspace.id,
+      filePath: path,
+      action: "open-with"
+    }).then((result) => {
+      if (result?.detail) setChatStatus(result.detail);
+    }).catch(() => undefined);
   }
 
   function renderPreviewPanel() {
@@ -2027,7 +2045,7 @@ export function App() {
     }
 
     if (previewMode === "files") {
-      return <div className="side-files-view"><div className="side-files-search">⌕ <input value={sideFileFilter} onChange={(event) => setSideFileFilter(event.target.value)} placeholder="筛选文件..." /></div><WorkspaceTree nodes={filteredTreeNodes} expandedPaths={expandedPaths} activePath={activeTreePath} onToggle={(path) => setExpandedPaths((current) => { const next = new Set(current); next.has(path) ? next.delete(path) : next.add(path); return next; })} onSelect={(path) => { setActiveTreePath(path); setPatchForm((current) => ({ ...current, filePath: path })); }} /></div>;
+      return <div className="side-files-view"><div className="side-files-search">⌕ <input value={sideFileFilter} onChange={(event) => setSideFileFilter(event.target.value)} placeholder="筛选文件..." /></div><WorkspaceTree nodes={filteredTreeNodes} expandedPaths={expandedPaths} activePath={activeTreePath} onToggle={(path) => setExpandedPaths((current) => { const next = new Set(current); next.has(path) ? next.delete(path) : next.add(path); return next; })} onSelect={(path) => { setActiveTreePath(path); setPatchForm((current) => ({ ...current, filePath: path })); }} onOpenFileWithDefault={openWorkspaceFileWithSystemDefault} /></div>;
 
     }
 

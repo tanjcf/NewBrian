@@ -539,7 +539,7 @@ test("blocks critical tool loops before invoking the tool", async () => {
   assert.match(blocked.content, /circuit breaker|without web\.read_official/i);
 });
 
-test("aborts after consecutive tool steps with no successful progress", async () => {
+test("keeps the turn alive when tool steps fail so the model can change approach", async () => {
   const tools = new ToolRegistry().register({
     name: "workspace.write_file",
     title: "Write",
@@ -562,16 +562,19 @@ test("aborts after consecutive tool steps with no successful progress", async ()
   });
   loop.start([{ role: "user", content: "create files" }]);
   let step = 0;
-  await assert.rejects(async () => {
-    await loop.advance(async () => {
-      step += 1;
+  const snapshot = await loop.advance(async () => {
+    step += 1;
+    if (step <= 4) {
       return {
         toolCalls: [{ id: `w-${step}`, name: "workspace.write_file", arguments: JSON.stringify({ path: `f${step}.py` }) }]
       };
-    });
-  }, /no tool progress/i);
-  assert.equal(step, 3);
-  assert.equal(events.some((event) => event.type === "agent_loop_failed" && event.payload?.reason === "no_progress"), true);
+    }
+    return { content: "写入失败，换一种做法。", toolCalls: [] };
+  });
+  assert.equal(snapshot.status, "completed");
+  assert.equal(snapshot.finalContent, "写入失败，换一种做法。");
+  assert.equal(events.some((event) => event.type === "agent_loop_failed"), false);
+  assert.ok(events.filter((event) => event.type === "agent_loop_no_progress").length >= 3);
 });
 
 test("tool-loop policy feedback does not count as no-progress stall", async () => {
@@ -619,4 +622,100 @@ test("tool-loop policy feedback does not count as no-progress stall", async () =
   assert.ok(snapshot.messages.some((message) =>
     message.role === "tool" && String(message.content).includes("without web.read_official")
   ));
+});
+
+test("defers MCP schemas until tools.resolve describe and then promotes them", async () => {
+  const tools = new ToolRegistry()
+    .register({
+      name: "workspace.read",
+      title: "Read",
+      description: "Read a file",
+      kind: "read",
+      risk: "low",
+      requiresApproval: false,
+      inputSchema: { type: "object", properties: { path: { type: "string" } } },
+      execute: async () => ({ ok: true, output: "ok" })
+    })
+    .register({
+      name: "mcp__demo__lookup",
+      title: "Lookup",
+      description: "Lookup a demo record",
+      kind: "read",
+      risk: "low",
+      namespace: "mcp",
+      requiresApproval: false,
+      inputSchema: { type: "object", properties: { id: { type: "string" } } },
+      execute: async () => ({ ok: true, output: "found" })
+    });
+  const events = [];
+  const loop = new AgentLoop({
+    toolRegistry: tools,
+    sceneKey: "music",
+    authorize: () => ({ decision: "allow" }),
+    onEvent: (event) => events.push(event)
+  });
+  loop.start([{ role: "user", content: "lookup" }]);
+  let step = 0;
+  const snapshot = await loop.advance(async ({ tools: advertised }) => {
+    step += 1;
+    const names = advertised.map((tool) => tool.name);
+    if (step === 1) {
+      assert.deepEqual(names.filter((name) => name !== "tools.resolve").sort(), ["workspace.read"]);
+      assert.ok(names.includes("tools.resolve"));
+      return {
+        toolCalls: [{
+          id: "resolve-1",
+          name: "tools.resolve",
+          arguments: { action: "describe", names: ["mcp__demo__lookup"] }
+        }]
+      };
+    }
+    if (step === 2) {
+      assert.ok(names.includes("mcp__demo__lookup"));
+      return {
+        toolCalls: [{ id: "mcp-1", name: "mcp__demo__lookup", arguments: { id: "1" } }]
+      };
+    }
+    return { content: "found it", toolCalls: [] };
+  });
+  assert.equal(snapshot.status, "completed");
+  assert.equal(snapshot.finalContent, "found it");
+  assert.ok(events.some((event) => event.type === "capability_budget"));
+});
+
+test("current scene tools stay resident while other-scene tools stay deferred", async () => {
+  const tools = new ToolRegistry()
+    .register({
+      name: "music.song.generate",
+      title: "Song",
+      description: "Generate a song",
+      kind: "write",
+      risk: "low",
+      requiresApproval: false,
+      inputSchema: { type: "object", properties: {} },
+      execute: async () => ({ ok: true, output: "song" })
+    })
+    .register({
+      name: "quant.market.query",
+      title: "Quotes",
+      description: "Query quotes",
+      kind: "read",
+      risk: "low",
+      requiresApproval: false,
+      inputSchema: { type: "object", properties: {} },
+      execute: async () => ({ ok: true, output: "quotes" })
+    });
+  const loop = new AgentLoop({
+    toolRegistry: tools,
+    sceneKey: "music",
+    authorize: () => ({ decision: "allow" })
+  });
+  loop.start([{ role: "user", content: "compose" }]);
+  await loop.advance(async ({ tools: advertised }) => {
+    const names = advertised.map((tool) => tool.name);
+    assert.ok(names.includes("music.song.generate"));
+    assert.ok(!names.includes("quant.market.query"));
+    assert.ok(names.includes("tools.resolve"));
+    return { content: "ok", toolCalls: [] };
+  });
 });

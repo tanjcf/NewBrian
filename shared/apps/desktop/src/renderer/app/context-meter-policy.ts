@@ -4,11 +4,12 @@
  * not only visible chat text — against the model's real max_context when known.
  */
 
-/** Cursor-like default when the selected model does not publish max_context. */
-export const DEFAULT_CONTEXT_WINDOW_TOKENS = 200_000;
+import {
+  DEFAULT_CONTEXT_WINDOW_TOKENS,
+  FALLBACK_CONTEXT_WINDOW_TOKENS
+} from "../../shared/context-pressure-policy.ts";
 
-/** Fallback when neither catalog nor routing reports a window size. */
-export const FALLBACK_CONTEXT_WINDOW_TOKENS = 128_000;
+export { DEFAULT_CONTEXT_WINDOW_TOKENS, FALLBACK_CONTEXT_WINDOW_TOKENS };
 
 /** Rough per-image token cost for vision attachments (Cursor-scale, not the old flat 250). */
 export const CONTEXT_IMAGE_TOKEN_ESTIMATE = 1_600;
@@ -129,7 +130,7 @@ export function resolveContextWindowTokens(modelConfig?: ContextMeterModelLike |
 
   const fromModel = Number(match?.max_context || match?.routing?.max_context || 0);
   if (Number.isFinite(fromModel) && fromModel >= 8_000) return Math.floor(fromModel);
-  return DEFAULT_CONTEXT_WINDOW_TOKENS;
+  return FALLBACK_CONTEXT_WINDOW_TOKENS;
 }
 
 function addBucket(breakdown: ContextMeterBreakdown, bucket: ContextMeterBucket, tokens: number) {
@@ -237,10 +238,7 @@ export function estimateContextMeter(input: {
   serverEstimatedTokens?: number;
 }): ContextMeterEstimate {
   const breakdown = emptyBreakdown();
-  const windowTokens = Math.max(
-    FALLBACK_CONTEXT_WINDOW_TOKENS,
-    resolveContextWindowTokens(input.modelConfig)
-  );
+  const windowTokens = resolveContextWindowTokens(input.modelConfig);
 
   addBucket(breakdown, "system", estimateTextTokens(input.modelConfig?.systemPrompt));
   addBucket(breakdown, "system", estimateTextTokens(input.modelConfig?.toolContext));

@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#0B0B0C"/>
+  <rect x="0" y="0" width="18" height="720" fill="#EF4444"/>
+  <rect x="980" y="0" width="300" height="720" fill="#EF4444" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#EF4444" opacity=".35"/>
+  <text x="72" y="118" fill="#EF4444" font-size="22" font-family="Microsoft YaHei, sans-serif">PPT Master</text>
+  <text x="72" y="320" fill="#F4F4F5" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">事故复盘</text>
+  <text x="72" y="390" fill="#F4F4F5" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">时间线、无责归因</text>
+  <rect x="72" y="430" width="160" height="8" fill="#EF4444"/>
+  <text x="72" y="640" fill="#F4F4F5" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">可靠性、根因分析</text>
+</svg>

@@ -5,6 +5,7 @@ import {
   normalizeBrowserUsePreferencesPartial,
   type BrowserUsePreferences
 } from "./browser-agent-policy.ts";
+import { normalizeProjectDirectory } from "./project-directory.ts";
 
 export interface DesktopPreferencesNormalizationContext {
   defaults: DesktopPreferences;
@@ -83,6 +84,9 @@ export function createDefaultDesktopPreferences(workspaceStateRoot: string, envi
     shortcut: "",
     defaultProjectlessChat: false
   },
+  pet: {
+    enabled: false
+  },
   dictation: {
     microphone: "system",
     holdShortcut: "",
@@ -115,6 +119,10 @@ export function createDefaultDesktopPreferences(workspaceStateRoot: string, envi
   // Empty = unset; first launch still defaults to 场景学习探索 via workspace-selection.
   brain: {
     selectedWorkspaceKey: ""
+  },
+  // Empty = the user has not chosen where new projects are created.
+  projects: {
+    defaultDirectory: ""
   },
   launchAtLogin: true,
   shortcuts: {}
@@ -287,6 +295,12 @@ export function normalizeDesktopPreferencesValue(
           ? input.popup.defaultProjectlessChat
           : context.defaults.popup.defaultProjectlessChat
     },
+    pet: {
+      enabled:
+        typeof input?.pet?.enabled === "boolean"
+          ? input.pet.enabled
+          : context.defaults.pet.enabled
+    },
     dictation: {
       microphone: input?.dictation?.microphone === "default" ? "default" : context.defaults.dictation.microphone,
       holdShortcut: String(input?.dictation?.holdShortcut ?? "").trim(),
@@ -348,6 +362,9 @@ export function normalizeDesktopPreferencesValue(
       selectedWorkspaceKey: isBrainWorkspaceKey(input?.brain?.selectedWorkspaceKey)
         ? input.brain.selectedWorkspaceKey
         : context.defaults.brain.selectedWorkspaceKey
+    },
+    projects: {
+      defaultDirectory: normalizeProjectDirectory(input?.projects?.defaultDirectory)
     },
     launchAtLogin:
       typeof input?.launchAtLogin === "boolean"

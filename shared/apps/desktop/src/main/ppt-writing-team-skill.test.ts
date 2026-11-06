@@ -29,6 +29,11 @@ test("installs the PPT writing team into the Brain skill root", async () => {
   assert.match(await readFile(path.join(dir!, "dashi-ppt", "LICENSE"), "utf8"), /AFFERO GENERAL PUBLIC LICENSE/);
   assert.match(await readFile(path.join(dir!, "guizang-ppt-skill", "assets", "template.html"), "utf8"), /SLIDES_HERE/);
   assert.match(await readFile(path.join(dir!, "planners-ppt-hell", "SKILL.md"), "utf8"), /name: planners-ppt-hell/);
+  const catalog = JSON.parse(await readFile(path.join(dir!, "skillhub", "catalog.json"), "utf8"));
+  assert.equal(catalog.skillhub, "ppt-template-gallery");
+  assert.ok(catalog.templates.some((item) => item.id === "dashi-ppt/theme01"));
+  assert.match(await readFile(path.join(dir!, "skillhub", "templates", "dashi-ppt--theme01", "cover.svg"), "utf8"), /轻拟态风/);
+  assert.match(await readFile(path.join(dir!, "skillhub", "templates", "dashi-ppt--theme01", "prompt.md"), "utf8"), /themePack 必须为 theme01/);
   await assert.rejects(readFile(path.join(dir!, "skills", "ppt-visual", "SKILL.md"), "utf8"));
   const rewritten = skill.replace(PPT_WRITING_TEAM_SKILL_REVISION, "stale");
   await writeFile(path.join(dir!, "SKILL.md"), rewritten, "utf8");

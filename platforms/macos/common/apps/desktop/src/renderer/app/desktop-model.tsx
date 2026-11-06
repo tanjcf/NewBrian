@@ -146,6 +146,9 @@ export interface DesktopPreferencesState {
     shortcut: string;
     defaultProjectlessChat: boolean;
   };
+  pet: {
+    enabled: boolean;
+  };
   dictation: {
     microphone: "system" | "default";
     holdShortcut: string;
@@ -176,6 +179,9 @@ export interface DesktopPreferencesState {
   };
   brain: {
     selectedWorkspaceKey: string;
+  };
+  projects: {
+    defaultDirectory: string;
   };
   launchAtLogin: boolean;
 }
@@ -273,8 +279,9 @@ export interface McpDiscoveredToolState {
 export interface SystemToolState {
   id: string;
   label: string;
-  kind: "developer" | "system";
+  kind: "developer" | "system" | "office";
   icon: string;
+  iconUrl?: string;
   available: boolean;
 }
 
@@ -457,6 +464,11 @@ declare global {
       getBrainDraft: (input: BrainConversationGetInput) => Promise<{ content: string; updatedAt: string } | null>;
       saveBrainDraft: (input: BrainDraftSaveInput) => Promise<{ ok: boolean }>;
       listBrainFiles: (input: BrainProjectGetInput) => Promise<BrainFileDto[]>;
+      getDocumentCanvasSession: (input: BrainProjectGetInput) => Promise<any>;
+      saveDocumentCanvasSession: (input: { projectId: string; session: Record<string, unknown> }) => Promise<any>;
+      extractDocumentCanvasStyle: (input: { projectId: string; fileName: string; bytesBase64: string }) => Promise<any>;
+      confirmDocumentCanvasStyle: (input: { projectId: string; styleCard: Record<string, unknown>; pinToProject?: boolean }) => Promise<any>;
+      confirmDocumentCanvasExport: (input: { projectId: string; format: "pptx" | "docx" | "pdf"; sidecarPath?: string }) => Promise<{ ok: boolean; format: string; relativePath: string }>;
       registerBrainFile: (input: BrainFileRegisterInput) => Promise<BrainFileDto>;
       ingestBrainFile: (input: BrainDocumentIngestInput) => Promise<BrainDocumentIngestResult>;
       listBrainAnnotations: (input: BrainProjectGetInput) => Promise<BrainAnnotationDto[]>;
@@ -587,9 +599,12 @@ declare global {
         truncated: boolean;
         size: number;
       }>;
-      getTerminalSession: () => Promise<{ cwd: string; shell: string; prompt: string; isRunning: boolean; lines: string[] }>;
-      writeTerminalInput: (input: string) => Promise<{ cwd: string; shell: string; prompt: string; isRunning: boolean; lines: string[] }>;
-      onTerminalUpdate: (listener: (snapshot: { cwd: string; shell: string; prompt: string; isRunning: boolean; lines: string[] }) => void) => () => void;
+      getTerminalSession: () => Promise<{ cwd: string; shell: string; prompt: string; isRunning: boolean; lines: string[]; raw?: string }>;
+      writeTerminalInput: (input: string) => Promise<{ cwd: string; shell: string; prompt: string; isRunning: boolean; lines: string[]; raw?: string }>;
+      restartTerminalSession?: () => Promise<{ cwd: string; shell: string; prompt: string; isRunning: boolean; lines: string[]; raw?: string }>;
+      resizeTerminalSession?: (cols: number, rows: number) => Promise<{ cwd: string; shell: string; prompt: string; isRunning: boolean; lines: string[]; raw?: string }>;
+      onTerminalUpdate: (listener: (snapshot: { cwd: string; shell: string; prompt: string; isRunning: boolean; lines: string[]; raw?: string }) => void) => () => void;
+      onTerminalData?: (listener: (chunk: string) => void) => () => void;
       startMobilePairing: () => Promise<MobilePairingState>;
       getMobilePairingStatus: () => Promise<MobilePairingState>;
       stopMobilePairing: () => Promise<MobilePairingState>;
@@ -666,12 +681,14 @@ declare global {
       listWorkspaces: () => Promise<WorkspaceCatalogItem[]>;
       addWorkspace: (input: { name: string; path: string }) => Promise<WorkspaceCatalogItem[]>;
       createBlankWorkspace: (input: { name: string }) => Promise<WorkspaceCatalogItem[]>;
-      selectWorkspaceFolder: () => Promise<string | null>;
+      selectWorkspaceFolder: (input?: { defaultPath?: string; title?: string }) => Promise<string | null>;
       selectComposerImages: () => Promise<Array<{ name: string; path: string; url: string }>>;
       importComposerAttachments: (input: { paths: string[] }) => Promise<Array<{ name: string; path: string; url: string }>>;
       showInputContextMenu: () => Promise<{ ok: boolean }>;
       getPathForFile: (file: File) => string;
       saveComposerClipboardFile: (input: { name: string; mimeType: string; data: ArrayBuffer }) => Promise<{ name: string; path: string; url: string }>;
+      getComposerDraft: (input: { key: string }) => Promise<{ content: string; updatedAt: string } | null>;
+      saveComposerDraft: (input: { key: string; content: string }) => Promise<{ ok: boolean; deleted: boolean; content: string }>;
       renameWorkspace: (input: { workspaceId: string; name: string }) => Promise<WorkspaceCatalogItem[]>;
       removeWorkspace: (input: { workspaceId: string }) => Promise<WorkspaceCatalogItem[]>;
       openWorkspaceLocation: (input: { workspaceId: string; target: "finder" | "vscode" | "system" }) => Promise<{ ok: boolean; detail: string }>;
@@ -748,6 +765,24 @@ declare global {
       openBrowserPreview: (url?: string) => Promise<{ ok: boolean; url: string }>;
       closeBrowserPreview: () => Promise<{ ok: boolean }>;
       captureBrowserPreview: () => Promise<{ ok: boolean; path: string; url: string }>;
+      dockBrowserPreview?: (input: { url?: string; bounds?: { x: number; y: number; width: number; height: number } }) => Promise<{ ok: boolean; url: string }>;
+      setBrowserPreviewBounds?: (bounds: { x: number; y: number; width: number; height: number }) => Promise<{ ok: boolean }>;
+      hideDockedBrowserPreview?: () => Promise<{ ok: boolean }>;
+      goBackBrowserPreview?: () => Promise<{ ok: boolean }>;
+      goForwardBrowserPreview?: () => Promise<{ ok: boolean }>;
+      reloadBrowserPreview?: () => Promise<{ ok: boolean }>;
+      onBrowserPageMark?: (listener: (payload: {
+        instruction: string;
+        url: string;
+        title: string;
+        tag: string;
+        selector: string;
+        component: string;
+        stack: string[];
+        text: string;
+        styles: Record<string, string>;
+      }) => void) => () => void;
+      onBrowserPreviewNavigated?: (listener: (payload: { url: string; title: string }) => void) => () => void;
       clearBrowserBrowsingData?: () => Promise<{ ok: boolean; detail: string }>;
       listBrowserHistory?: () => Promise<Array<{ id: string; url: string; title: string; visitedAt: string }>>;
       removeBrowserHistoryEntry?: (id: string) => Promise<Array<{ id: string; url: string; title: string; visitedAt: string }>>;
@@ -941,6 +976,9 @@ export const initialDesktopPreferences: DesktopPreferencesState = {
     shortcut: "",
     defaultProjectlessChat: false
   },
+  pet: {
+    enabled: false
+  },
   dictation: {
     microphone: "system",
     holdShortcut: "",
@@ -971,6 +1009,9 @@ export const initialDesktopPreferences: DesktopPreferencesState = {
   },
   brain: {
     selectedWorkspaceKey: ""
+  },
+  projects: {
+    defaultDirectory: ""
   },
   launchAtLogin: true
 };
@@ -1369,6 +1410,7 @@ export interface WorkspaceTreeProps {
   activePath: string;
   onToggle: (path: string) => void;
   onSelect: (path: string) => void;
+  onOpenFileWithDefault?: (path: string) => void;
   level?: number;
 }
 
@@ -1378,6 +1420,7 @@ export function WorkspaceTree({
   activePath,
   onToggle,
   onSelect,
+  onOpenFileWithDefault,
   level = 0
 }: WorkspaceTreeProps) {
   return (
@@ -1398,6 +1441,12 @@ export function WorkspaceTree({
                   onToggle(node.path);
                 }
               }}
+              onDoubleClick={(event) => {
+                if (isDirectory) return;
+                event.preventDefault();
+                event.stopPropagation();
+                onOpenFileWithDefault?.(node.path);
+              }}
             >
               <span className={`tree-chevron${isDirectory && isExpanded ? " expanded" : ""}`}>
                 {isDirectory ? "›" : ""}
@@ -1412,6 +1461,7 @@ export function WorkspaceTree({
                 activePath={activePath}
                 onToggle={onToggle}
                 onSelect={onSelect}
+                onOpenFileWithDefault={onOpenFileWithDefault}
                 level={level + 1}
               />
             ) : null}

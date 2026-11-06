@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 import { BrainWorkspaceStorage } from "./brain-workspace-storage.ts";
 import { persistDocumentOutput, prepareDocumentToolInput, registerDocumentAgentTools, syncDocumentOutputs } from "./document-agent-tools.ts";
+import { issueDocumentExportToken } from "./document-export-gate.ts";
 
 test("prepareDocumentToolInput injects format and runs validate", () => {
   const validated = prepareDocumentToolInput("document.create_pdf", { title: "汇报", content: "正文" }, (input) => ({
@@ -134,14 +135,78 @@ test("syncDocumentOutputs registers existing outputs and wrappers notify after c
   assert.ok(wrapped);
   const result = await wrapped.execute({ targetPath: "outputs/新稿.pdf", title: "新稿", content: "正文" }, { workspacePath: root });
   assert.equal(result.ok, true);
-  assert.ok(seenFormats.includes("pdf"));
-  assert.ok(storage.listFiles("owner-a", project.id).some((file) => file.storageKey === "outputs/新稿.pdf"));
-  assert.ok(storage.listArtifacts("owner-a", project.id).some((item) => item.storageKey === "outputs/新稿.pdf"));
+  assert.equal(result.artifact.format, "md");
+  assert.equal(result.artifact.deferredExport, "pdf");
+  assert.ok(!seenFormats.includes("pdf"));
+  assert.ok(storage.listFiles("owner-a", project.id).some((file) => file.storageKey === "outputs/drafts/新稿.md"));
+  assert.match(String(result.output), /确认导出/);
   assert.ok(notifications.some((item) => item.projectId === project.id));
 
   const wrappedDocx = tools.get("document.create_docx");
   assert.ok(wrappedDocx);
   const docxResult = await wrappedDocx.execute({ targetPath: "outputs/新稿.docx", title: "新稿", content: "正文" }, { workspacePath: root });
   assert.equal(docxResult.ok, true);
-  assert.ok(seenFormats.includes("docx"));
+  assert.equal(docxResult.artifact.deferredExport, "docx");
+  assert.ok(!seenFormats.includes("docx"));
+
+  const token = issueDocumentExportToken(project.id, "pdf");
+  const exported = await wrapped.execute({ targetPath: "outputs/新稿.pdf", title: "新稿", content: "正文" }, { workspacePath: root, exportToken: token });
+  assert.equal(exported.ok, true);
+  assert.ok(seenFormats.includes("pdf"));
+  assert.ok(storage.listFiles("owner-a", project.id).some((file) => file.storageKey === "outputs/新稿.pdf"));
+});
+
+test("document scene blocks image_generate while drafting", async () => {
+  const root = await mkdtemp(join(tmpdir(), "brain-doc-image-"));
+  const storage = new BrainWorkspaceStorage(join(root, "brain.sqlite"));
+  const project = storage.createProject({
+    ownerId: "owner-a",
+    name: "文档配图",
+    primaryWorkspaceKey: "document",
+    localWorkspaceId: "ws-doc-img"
+  });
+  const tools = new Map<string, { definition: Record<string, unknown>; execute: Function }>();
+  let generated = false;
+  const runtime = {
+    toolRegistry: {
+      get(name: string) {
+        if (name === "image_generate") {
+          return {
+            name,
+            title: "Generate image",
+            description: "Generate image",
+            kind: "write",
+            risk: "medium",
+            requiresApproval: false,
+            inputSchema: { type: "object" },
+            async execute() {
+              generated = true;
+              return { ok: true, output: "generated" };
+            }
+          };
+        }
+        return tools.get(name)?.definition as never;
+      }
+    },
+    unregisterExternalTools(namespace?: string) {
+      for (const [name, value] of tools) {
+        if (value.definition.namespace === namespace) tools.delete(name);
+      }
+    },
+    registerExternalTool(definition: Record<string, unknown>, execute: Function) {
+      tools.set(String(definition.name), { definition, execute });
+    }
+  };
+  registerDocumentAgentTools(runtime, {
+    ownerId: async () => "owner-a",
+    projectId: project.id,
+    projectRoot: root,
+    storage
+  });
+  const wrapped = tools.get("image_generate");
+  assert.ok(wrapped);
+  const result = await wrapped.execute({ prompt: "封面图" });
+  assert.equal(result.ok, false);
+  assert.equal(generated, false);
+  assert.match(String(result.output), /imagePlaceholder|配图槽|确认导出/);
 });

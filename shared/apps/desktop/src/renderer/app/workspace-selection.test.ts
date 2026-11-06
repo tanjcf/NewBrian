@@ -327,7 +327,7 @@ test("matches the approved prototype with separate global and workspace capabili
   assert.match(resourcePanel, /brain-resource-scene-nav/);
   for (const label of [
     "行情", "组合", "策略", "雷达", "项目与文件", "游戏策划", "脚本", "时间线",
-    "歌词", "混音", "数据导入", "决策 Flow", "终端", "部署", "大纲", "审校与导出"
+    "歌词", "混音", "数据导入", "决策 Flow", "预览", "终端", "部署", "大纲", "审校与导出"
   ]) assert.ok(source.includes(`label: "${label}"`), `missing prototype capability: ${label}`);
 });
 
@@ -476,8 +476,11 @@ test("document workspace exposes real structure annotation and revision surfaces
 
 test("document capability keys route files to the shared panel", () => {
   const source = readFileSync(new URL("./WorkspaceModules.tsx", import.meta.url), "utf8");
+  const documentWorkspace = readFileSync(new URL("./DocumentWorkspace.tsx", import.meta.url), "utf8");
   assert.match(source, /if \(tabKey === "files"\)\s*\{\s*setBrainResourceTab\("files"\)/s);
-  assert.match(source, /const documentView = brainSceneTab === "files" \? "project" : "review"/);
+  assert.match(source, /brainSceneTab === "files"/);
+  assert.match(source, /brainSceneTab === "slides"/);
+  assert.match(documentWorkspace, /<DocumentCanvasPanel/);
 });
 
 test("game planning tabs use persisted editors instead of pending placeholders", () => {
@@ -508,9 +511,11 @@ test("video and music scenes mount pipeline shells instead of legacy section edi
 
 test("software scene mounts real SoftwareWorkspace and FlowWorkspace instead of ExecShell demo", () => {
   const source = readFileSync(new URL("./WorkspaceModules.tsx", import.meta.url), "utf8");
+  assert.match(source, /key: "preview", label: "预览"/);
   assert.match(source, /key: "terminal", label: "终端"/);
   assert.match(source, /key: "deploy", label: "部署"/);
   assert.match(source, /<SoftwareWorkspace/);
+  assert.match(source, /<BrowserPagePreviewPanel/);
   assert.match(source, /brainSceneTab === "flow"\) return <FlowWorkspace/);
   assert.doesNotMatch(source, /<SoftwareExecShell/);
   assert.doesNotMatch(source, /<DocumentPreviewShell/);

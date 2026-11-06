@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#111318"/>
+  <rect x="0" y="0" width="18" height="720" fill="#E8B86D"/>
+  <rect x="980" y="0" width="300" height="720" fill="#E8B86D" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#E8B86D" opacity=".35"/>
+  <text x="72" y="118" fill="#E8B86D" font-size="22" font-family="Microsoft YaHei, sans-serif">规划师画布</text>
+  <text x="72" y="320" fill="#E8EDF5" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">规划师 SVG 画布</text>
+  <text x="72" y="390" fill="#E8EDF5" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">有证据、可读的画面，先内容稿再 SVG</text>
+  <rect x="72" y="430" width="160" height="8" fill="#E8B86D"/>
+  <text x="72" y="640" fill="#E8EDF5" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">品牌模板复用、看图修订、导出 PPTX</text>
+</svg>

@@ -46,6 +46,12 @@ interface BrowserIpcServices {
   removeContact: (id: string) => MaybePromise<BrowserContactRow[]>;
   getCdpAccess: () => MaybePromise<{ enabled: boolean; partition: string; detail: string }>;
   probeSiteTools: () => MaybePromise<{ origin: string; enabled: boolean; endpoints: string[]; detail: string }>;
+  dockPreview: (input: { url?: string; bounds?: unknown }) => MaybePromise<{ ok: boolean; url: string }>;
+  setPreviewBounds: (bounds: unknown) => MaybePromise<{ ok: boolean }>;
+  hideDockedPreview: () => MaybePromise<{ ok: boolean }>;
+  goBackPreview: () => MaybePromise<{ ok: boolean }>;
+  goForwardPreview: () => MaybePromise<{ ok: boolean }>;
+  reloadPreview: () => MaybePromise<{ ok: boolean }>;
 }
 
 /** Register browser-preview and Browser Use management IPC. */
@@ -98,6 +104,20 @@ export function registerBrowserIpcHandlers(services: BrowserIpcServices) {
   });
   ipcMain.handle(desktopIpcChannels.browser.getCdpAccess, () => services.getCdpAccess());
   ipcMain.handle(desktopIpcChannels.browser.probeSiteTools, () => services.probeSiteTools());
+  ipcMain.handle(desktopIpcChannels.browser.dockPreview, (_event, input: unknown) => {
+    const row = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+    return services.dockPreview({
+      url: typeof row.url === "string" ? row.url : undefined,
+      bounds: row.bounds
+    });
+  });
+  ipcMain.handle(desktopIpcChannels.browser.setPreviewBounds, (_event, bounds: unknown) =>
+    services.setPreviewBounds(bounds)
+  );
+  ipcMain.handle(desktopIpcChannels.browser.hideDockedPreview, () => services.hideDockedPreview());
+  ipcMain.handle(desktopIpcChannels.browser.goBackPreview, () => services.goBackPreview());
+  ipcMain.handle(desktopIpcChannels.browser.goForwardPreview, () => services.goForwardPreview());
+  ipcMain.handle(desktopIpcChannels.browser.reloadPreview, () => services.reloadPreview());
 }
 
 /** Clear storage for the Browser Use persist partition. */

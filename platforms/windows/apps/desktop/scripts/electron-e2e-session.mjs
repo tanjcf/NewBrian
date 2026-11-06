@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -48,7 +48,13 @@ export async function ensureElectronE2ESession(debugPort) {
       const sourceStateRoot = join(dirname(sourceModelConfigPath), ".newbrain");
       const isolatedStateRoot = join(isolatedWorkspacePath, ".newbrain");
       mkdirSync(isolatedStateRoot, { recursive: true });
-      for (const name of ["desktop-auth.json", "authorized-models.json", "desktop-bootstrap.json"]) {
+      for (const name of [
+        "desktop-auth.json",
+        "desktop-device.json",
+        "authorized-models.json",
+        "desktop-bootstrap.json",
+        "desktop-control-plane.json"
+      ]) {
         const sourcePath = join(sourceStateRoot, name);
         if (existsSync(sourcePath)) copyFileSync(sourcePath, join(isolatedStateRoot, name));
       }
@@ -59,6 +65,17 @@ export async function ensureElectronE2ESession(debugPort) {
         copyFileSync(sourceLocalState, join(isolatedSessionRoot, "Local State"));
       }
     }
+  }
+  const skipVersion = process.env.NEWBRAIN_E2E_SKIP_APP_UPDATE_VERSION?.trim() || "1.4.49";
+  for (const root of [
+    join(homedir(), "AppData", "Roaming", "@codex-forge", "desktop"),
+    join(homedir(), "AppData", "Roaming", "NewBrain"),
+    join(homedir(), "AppData", "Roaming", "Electron"),
+    join(isolatedWorkspacePath, ".desktop-profile")
+  ]) {
+    const updates = join(root, "updates");
+    mkdirSync(updates, { recursive: true });
+    writeFileSync(join(updates, "skipped-version.txt"), skipVersion, "utf8");
   }
   if (!useLiveWorkspace && process.env.NEWBRAIN_MODEL_BASE_URL) {
     const model = process.env.NEWBRAIN_E2E_MODEL_ID?.trim() || "newbrain-e2e-model";
@@ -88,12 +105,12 @@ export async function ensureElectronE2ESession(debugPort) {
   let stdout = "";
   let stderr = "";
   const appendOutput = (current, chunk) => `${current}${chunk}`.slice(-24_000);
-  const child = spawn(executable, ["."], {
+  const child = spawn(executable, [".", `--remote-debugging-port=${debugPort}`], {
     cwd: appDirectory,
     env: {
       ...process.env,
       NEWBRAIN_E2E_REMOTE_DEBUG_PORT: String(debugPort),
-      NEWBRAIN_E2E_AUTH_BYPASS: "1",
+      NEWBRAIN_E2E_AUTH_BYPASS: process.env.NEWBRAIN_E2E_COPY_LIVE_AUTH === "1" ? "0" : "1",
       NEWBRAIN_WORKSPACE_PATH: isolatedWorkspacePath
     },
     stdio: ["ignore", "pipe", "pipe"],
@@ -124,7 +141,7 @@ export async function ensureElectronE2ESession(debugPort) {
   };
   process.once("exit", close);
 
-  const deadline = Date.now() + 30_000;
+  const deadline = Date.now() + 90_000;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`Electron E2E instance exited early with code ${child.exitCode}. Output: ${JSON.stringify(readProcessOutput())}`);
     const pages = await readPages(debugPort);

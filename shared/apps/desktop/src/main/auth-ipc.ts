@@ -3,6 +3,7 @@ import {
   desktopIpcChannels,
   type DesktopAuthChangeEmailInput,
   type DesktopAuthChangePasswordInput,
+  type DesktopAuthUpdateProfileInput,
   type DesktopAuthLoginInput,
   type DesktopAuthAlipayQrLoginInput,
   type DesktopAuthSendCodeInput,
@@ -35,6 +36,7 @@ interface AuthIpcServices {
   loginWithAlipayQr: (input: DesktopAuthAlipayQrLoginInput) => MaybePromise<DesktopAuthStatus>;
   changePassword: (input: DesktopAuthChangePasswordInput) => MaybePromise<unknown>;
   changeEmail: (input: DesktopAuthChangeEmailInput) => MaybePromise<unknown>;
+  updateProfile: (input: DesktopAuthUpdateProfileInput) => MaybePromise<unknown>;
   logout: () => MaybePromise<DesktopAuthStatus>;
 }
 
@@ -76,5 +78,6 @@ export function registerAuthIpcHandlers(services: AuthIpcServices) {
   });
   ipcMain.handle(desktopIpcChannels.auth.changePassword, (_event, input: DesktopAuthChangePasswordInput) => services.changePassword(input));
   ipcMain.handle(desktopIpcChannels.auth.changeEmail, (_event, input: DesktopAuthChangeEmailInput) => services.changeEmail(input));
+  ipcMain.handle(desktopIpcChannels.auth.updateProfile, (_event, input: DesktopAuthUpdateProfileInput) => services.updateProfile(input));
   ipcMain.handle(desktopIpcChannels.auth.logout, () => services.logout());
 }

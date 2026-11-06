@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 720" width="1280" height="720">
+  <rect width="1280" height="720" fill="#060507"/>
+  <rect x="0" y="0" width="18" height="720" fill="#B81D67"/>
+  <rect x="980" y="0" width="300" height="720" fill="#B81D67" opacity=".16"/>
+  <circle cx="1120" cy="120" r="90" fill="#B81D67" opacity=".35"/>
+  <text x="72" y="118" fill="#B81D67" font-size="22" font-family="Microsoft YaHei, sans-serif">网页幻灯片</text>
+  <text x="72" y="320" fill="#F5EDF1" font-size="72" font-weight="700" font-family="Microsoft YaHei, serif">Pink Script</text>
+  <text x="72" y="390" fill="#F5EDF1" opacity=".72" font-size="28" font-family="Microsoft YaHei, sans-serif">Black canvas, hot pink accent, pearl-cream paper, Instrument Serif headlines: late-night editorial luxury.</text>
+  <rect x="72" y="430" width="160" height="8" fill="#B81D67"/>
+  <text x="72" y="640" fill="#F5EDF1" opacity=".55" font-size="20" font-family="Microsoft YaHei, sans-serif">Anything that should feel nocturnal, intentional, and a little luxe: fashion brand decks, creator personal brands, after-hours / nightlife / spirits launches, luxury product reveals, editorial features. Also a striking unexpected pick for a tech keynote, research synthesis, or business pitch that wants to land with magnetic confidence.</text>
+</svg>

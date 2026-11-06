@@ -43,8 +43,10 @@ test("collaboration instruction requires parallel start and final collection", (
   assert.match(instruction, /root agent remains responsible/i);
   assert.match(instruction, /not visible as sidebar threads/i);
   assert.match(instruction, /ordinary chat/i);
-  assert.match(instruction, /MUST try the relevant retrieval\/tool capability/i);
-  assert.match(instruction, /stronger model is required/i);
+  assert.doesNotMatch(instruction, /MUST try the relevant retrieval\/tool capability/i);
+  assert.doesNotMatch(instruction, /stronger model is required/i);
+  assert.match(instruction, /independent work streams can proceed in parallel/i);
+  assert.match(instruction, /Do not delegate a small task/i);
   assert.match(instruction, /Do not empty-loop re-delegate/i);
   assert.match(instruction, /workspace\.write_file/);
 });

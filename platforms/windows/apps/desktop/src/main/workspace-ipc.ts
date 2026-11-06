@@ -29,7 +29,7 @@ interface WorkspaceIpcServices {
   list: () => MaybePromise<unknown>;
   add: (input: AddWorkspaceInput) => MaybePromise<unknown>;
   createBlank: (input: CreateBlankWorkspaceInput) => MaybePromise<unknown>;
-  selectFolder: () => MaybePromise<unknown>;
+  selectFolder: (input?: { defaultPath?: string; title?: string }) => MaybePromise<unknown>;
   rename: (input: RenameWorkspaceInput) => MaybePromise<unknown>;
   remove: (input: WorkspaceIdInput) => MaybePromise<unknown>;
   openLocation: (input: OpenWorkspaceLocationInput) => MaybePromise<unknown>;
@@ -79,6 +79,15 @@ function parseAdd(input: unknown): AddWorkspaceInput {
   if (typeof record.brainWorkspaceKey === "string" && record.brainWorkspaceKey.trim()) {
     payload.brainWorkspaceKey = record.brainWorkspaceKey.trim() as AddWorkspaceInput["brainWorkspaceKey"];
   }
+  return payload;
+}
+
+function parseSelectFolder(input: unknown): { defaultPath?: string; title?: string } {
+  if (input == null) return {};
+  const record = requireRecord(input, "Select workspace folder");
+  const payload: { defaultPath?: string; title?: string } = {};
+  if (typeof record.defaultPath === "string" && record.defaultPath.trim()) payload.defaultPath = record.defaultPath.trim();
+  if (typeof record.title === "string" && record.title.trim()) payload.title = record.title.trim();
   return payload;
 }
 
@@ -198,7 +207,7 @@ export function registerWorkspaceIpcHandlers(services: WorkspaceIpcServices) {
   ipcMain.handle(desktopIpcChannels.workspace.list, () => services.list());
   ipcMain.handle(desktopIpcChannels.workspace.add, (_event, input: unknown) => services.add(parseAdd(input)));
   ipcMain.handle(desktopIpcChannels.workspace.createBlank, (_event, input: unknown) => services.createBlank(parseCreateBlank(input)));
-  ipcMain.handle(desktopIpcChannels.workspace.selectFolder, () => services.selectFolder());
+  ipcMain.handle(desktopIpcChannels.workspace.selectFolder, (_event, input: unknown) => services.selectFolder(parseSelectFolder(input)));
   ipcMain.handle(desktopIpcChannels.workspace.rename, (_event, input: unknown) => services.rename(parseRename(input)));
   ipcMain.handle(desktopIpcChannels.workspace.remove, (_event, input: unknown) => services.remove(parseWorkspaceId(input)));
   ipcMain.handle(desktopIpcChannels.workspace.openLocation, (_event, input: unknown) => services.openLocation(parseOpenLocation(input)));

@@ -444,8 +444,8 @@ function resetFeatureDraft(kind: ManagedFeatureKind) {
   setAutomationDraft({
     ...initialDraft,
     status: "idle",
-    workspaceId: selectedWorkspace?.id ?? "",
-    threadId: selectedThread?.id ?? "",
+    workspaceId: "",
+    threadId: "",
     runtime: "worktree",
     targetType: "project",
     schedule: "daily",
@@ -491,8 +491,8 @@ function loadFeatureDraft(kind: ManagedFeatureKind, item: SkillSpec | PluginSpec
     title: automation.title,
     trigger: automation.trigger,
     status: automation.status,
-    workspaceId: automation.workspaceId ?? selectedWorkspace?.id ?? "",
-    threadId: automation.threadId ?? selectedThread?.id ?? "",
+    workspaceId: automation.workspaceId ?? "",
+    threadId: automation.threadId ?? "",
     action: automation.action ?? "workspace_scan",
     intervalMinutes: String(automation.intervalMinutes ?? 30),
     dailyTime: automation.dailyTime ?? "",
@@ -1291,13 +1291,26 @@ async function createBlankProject(name: string, options?: { brainWorkspaceKey?: 
   }
 }
 
-async function addExistingProject(options?: { brainWorkspaceKey?: string }) {
+async function addExistingProject(options?: { brainWorkspaceKey?: string; defaultPath?: string }) {
   if (!api) {
     return "";
   }
 
   try {
-    const path = await api.selectWorkspaceFolder();
+    let directory = String(options?.defaultPath || desktopPreferences?.projects?.defaultDirectory || "").trim();
+    if (!directory) {
+      const pickedRoot = await api.selectWorkspaceFolder({ title: "选择项目目录" });
+      directory = String(pickedRoot || "").trim();
+      if (!directory) return "";
+      await saveDesktopPreferences({
+        ...desktopPreferences,
+        projects: { defaultDirectory: directory }
+      }, { statusMessage: null });
+    }
+    const path = await api.selectWorkspaceFolder({
+      defaultPath: directory,
+      title: "选择现有项目文件夹"
+    });
     if (!path) {
       return "";
     }
@@ -1333,17 +1346,24 @@ async function saveDesktopPreferences(nextPreferences = desktopPreferences, opti
       permissions: { ...initialDesktopPreferences.permissions, ...nextPreferences.permissions },
       editor: { ...initialDesktopPreferences.editor, ...nextPreferences.editor },
       popup: { ...initialDesktopPreferences.popup, ...nextPreferences.popup },
+      pet: { ...initialDesktopPreferences.pet, ...nextPreferences.pet },
       dictation: { ...initialDesktopPreferences.dictation, ...nextPreferences.dictation },
       notifications: { ...initialDesktopPreferences.notifications, ...nextPreferences.notifications },
       shortcuts: { ...(initialDesktopPreferences.shortcuts || {}), ...(nextPreferences.shortcuts || {}) },
       market: { ...initialDesktopPreferences.market, ...nextPreferences.market },
       brain: { ...initialDesktopPreferences.brain, ...nextPreferences.brain },
+      projects: {
+        defaultDirectory: typeof nextPreferences.projects?.defaultDirectory === "string"
+          ? nextPreferences.projects.defaultDirectory.trim()
+          : String(desktopPreferences?.projects?.defaultDirectory || "")
+      },
       environment: {
         ...initialDesktopPreferences.environment,
         ...nextPreferences.environment,
         extraEnv: parseEnvText(environmentEnvText)
       }
     };
+    setDesktopPreferences(payload);
     const saved = await api.saveDesktopPreferences(payload);
     setDesktopPreferences(saved);
     applyVisualPreferences(saved);

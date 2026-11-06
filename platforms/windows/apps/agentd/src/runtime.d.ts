@@ -84,6 +84,7 @@ export class LocalAgentRuntime {
     permissionMode?: "full" | "approval" | "agent";
     maxSteps?: number;
     allowedToolNames?: string[];
+    sceneKey?: string;
     abortController?: AbortController;
     agentId?: string;
     threadId?: string;
@@ -95,6 +96,7 @@ export class LocalAgentRuntime {
     permissionMode?: "full" | "approval" | "agent";
     maxSteps?: number;
     allowedToolNames?: string[];
+    sceneKey?: string;
     abortController?: AbortController;
     agentId?: string;
     threadId?: string;

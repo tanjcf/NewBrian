@@ -7,6 +7,8 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 
+import { SkillHubDesktopClient } from "./skillhub-desktop-client.ts";
+
 const {
   buildExpertSummonContext,
   emptyExpertRegistry,
@@ -14,6 +16,7 @@ const {
   listExpertCatalog,
   readExpertRegistry,
   resolveDelegationRole,
+  setSkillHubDesktopClient,
   summonExpertToThread,
   writeExpertRegistry
 } = await import(new URL("./expert-marketplace.ts", import.meta.url).href) as typeof import("./expert-marketplace.js");
@@ -128,6 +131,77 @@ test("summon binds thread and builds delegate roles", async () => {
     });
     assert.match(built.systemInstruction, /召唤为 BRAIN 专家/);
   } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test("merges live SkillHub skills and skips PPT template materials", async () => {
+  const root = await mkdtemp(join(tmpdir(), "brain-experts-skillhub-"));
+  setSkillHubDesktopClient(new SkillHubDesktopClient({
+    readOrigin: async () => "https://skillhub.example.test",
+    readAccessToken: async () => "desktop-token",
+    fetchImpl: (async () => new Response(JSON.stringify({
+      code: 0,
+      data: [
+        {
+          score: 20,
+          slug: "garden-live-skill",
+          ownerHandle: "秘密花园",
+          displayName: "线上技能",
+          summary: "来自 SkillHub",
+          version: "1.0.0",
+          kind: "skill",
+          scene: "content",
+          expertName: "线上专家",
+          expertDuty: "在线产出",
+          pluginName: "线上插件",
+          tools: ["读取大纲"]
+        },
+        {
+          score: 12,
+          slug: "ppt-template-gallery",
+          ownerHandle: "秘密花园",
+          displayName: "PPT模板墙",
+          summary: "模板墙",
+          version: "1.0.0",
+          kind: "skill",
+          scene: "content",
+          expertName: "PPT写作团队",
+          expertDuty: "选模板",
+          pluginName: "PPT模板墙",
+          tools: ["选择PPT模板"]
+        },
+        {
+          score: 11,
+          slug: "ppt-tpl-dashi-ppt-theme01",
+          ownerHandle: "秘密花园",
+          displayName: "轻拟态风",
+          summary: "单套模板",
+          version: "1.0.0",
+          kind: "skill",
+          scene: "content",
+          expertName: "大师PPT",
+          expertDuty: "套模板",
+          pluginName: "轻拟态风",
+          tools: ["按轻拟态风生成PPT"]
+        }
+      ]
+    }), { status: 200 })) as typeof fetch
+  }));
+  try {
+    const listed = await listExpertCatalog({
+      builtinRoot: join(root, "builtin"),
+      installedRoot: join(root, "installed"),
+      registry: emptyExpertRegistry()
+    });
+    assert.equal(listed.some((item) => item.id === "garden-live-skill"), true);
+    assert.equal(listed.some((item) => item.id === "ppt-template-gallery"), false);
+    assert.equal(listed.some((item) => item.id === "ppt-tpl-dashi-ppt-theme01"), false);
+    const live = listed.find((item) => item.id === "garden-live-skill");
+    assert.equal(live?.source, "skillhub");
+    assert.equal(live?.displayName, "线上专家");
+  } finally {
+    setSkillHubDesktopClient(null);
     await rm(root, { recursive: true, force: true });
   }
 });

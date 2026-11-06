@@ -125,18 +125,18 @@ export function AppShell({ children, menu, activeThread, onNavigateThread }: App
           <button type="button" onClick={(event) => showMenu(event, "window")}>窗口</button>
           <button type="button" onClick={(event) => showMenu(event, "help")}>帮助</button>
         </nav>
-        <div className="window-controls" aria-label="窗口控制">
-          <button type="button" aria-label="最小化" onClick={() => controlWindow("minimize")}>
+        <div className="window-controls" aria-label="窗口控制" style={{ WebkitAppRegion: "no-drag" }}>
+          <button type="button" aria-label="最小化" style={{ WebkitAppRegion: "no-drag" }} onClick={() => controlWindow("minimize")}>
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
               <path d="M4 8h8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>
           </button>
-          <button type="button" aria-label="最大化或还原" onClick={() => controlWindow("maximize")}>
+          <button type="button" aria-label="最大化或还原" style={{ WebkitAppRegion: "no-drag" }} onClick={() => controlWindow("maximize")}>
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
               <rect x="4" y="4" width="8" height="8" rx="0.8" stroke="currentColor" strokeWidth="1.8" />
             </svg>
           </button>
-          <button className="close" type="button" aria-label="关闭" onClick={() => controlWindow("close")}>
+          <button className="close" type="button" aria-label="关闭" style={{ WebkitAppRegion: "no-drag" }} onClick={() => controlWindow("close")}>
             <svg aria-hidden="true" viewBox="0 0 16 16" fill="none">
               <path d="M4.5 4.5l7 7M11.5 4.5l-7 7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
             </svg>

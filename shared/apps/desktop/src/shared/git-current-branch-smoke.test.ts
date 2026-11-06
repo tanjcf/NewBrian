@@ -34,7 +34,10 @@ test(`${CASE_ID} the status line shows the current git branch and hides a failed
   assert.match(ui, /当前分支：\(detached HEAD\)/);
 
   const workspace = readFileSync(new URL("../renderer/app/WorkspaceModules.tsx", import.meta.url), "utf8");
-  const picker = workspace.slice(workspace.indexOf("new-chat-project-picker"), workspace.indexOf("new-chat-integrations"));
+  const pickerStart = workspace.indexOf("new-chat-project-inline");
+  assert.ok(pickerStart >= 0, "new-chat-project-inline must exist inside composer controls");
+  const pickerEnd = workspace.indexOf("composer-context-button", pickerStart);
+  const picker = workspace.slice(pickerStart, pickerEnd > pickerStart ? pickerEnd : pickerStart + 6_000);
   assert.match(picker, /workspaceHeaderStatus\?\.branch \|\| newChatBranches\.current/);
   assert.match(picker, /当前分支：\(detached HEAD\)/);
   assert.doesNotMatch(picker, /\|\| "main"/);

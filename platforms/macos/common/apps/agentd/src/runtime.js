@@ -322,6 +322,8 @@ export class LocalAgentRuntime {
         }
       },
       maxSteps: options.maxSteps,
+      allowedToolNames: options.allowedToolNames,
+      sceneKey: options.sceneKey,
       authorize: (descriptor, call) => this.evaluateToolPolicy(descriptor, call.arguments, this.agentLoopPermissionMode),
       onEvent: (event) => {
         this.sessionMachine.events.push({

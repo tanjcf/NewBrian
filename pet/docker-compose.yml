@@ -1,0 +1,23 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: xinxin-pet-mysql
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: xinxin_dev
+      MYSQL_DATABASE: xinxin_pet
+      MYSQL_USER: xinxin
+      MYSQL_PASSWORD: xinxin_dev
+    command: ["mysqld", "--character-set-server=utf8mb4", "--collation-server=utf8mb4_unicode_ci"]
+    volumes:
+      - xinxin-pet-mysql:/var/lib/mysql
+      - ./docs/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uxinxin", "-pxinxin_dev"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  xinxin-pet-mysql:

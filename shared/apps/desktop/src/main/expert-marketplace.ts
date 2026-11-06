@@ -6,6 +6,13 @@
 import { promises as fs } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { expertWorkspaceKeys, isExpertAvailableInWorkspace } from "../shared/expert-workspace-policy.ts";
+import {
+  configureSkillHubDesktop,
+  skillHubSceneCategory,
+  skillHubSceneWorkspaces,
+  type SkillHubDesktopClient,
+  type SkillHubSearchHit
+} from "./skillhub-desktop-client.ts";
 
 export type ExpertType = "agent" | "team";
 
@@ -59,7 +66,7 @@ export interface ExpertCatalogEntry {
   preferredWorkspaceKey?: string;
   installed: boolean;
   enabled: boolean;
-  source: "builtin" | "installed";
+  source: "builtin" | "installed" | "skillhub";
   rootPath: string;
   agentName: string;
   memberAgentIds: string[];
@@ -100,6 +107,90 @@ const textOf = (value: LocalizedText | undefined, fallback = "") => {
 };
 
 const ROLE_ID_RE = /^[a-z][a-z0-9-]{1,63}$/;
+
+let skillHubClient: SkillHubDesktopClient | null = null;
+
+function isSkillHubTemplateMaterial(slug: string) {
+  const id = String(slug || "").trim();
+  return id === "ppt-template-gallery" || id.startsWith("ppt-tpl-");
+}
+
+/** Wire the SkillHub desktop client so catalog listing, install, and PPT 模板墙 can reach the market. */
+export function setSkillHubDesktopClient(
+  client: SkillHubDesktopClient | null,
+  options?: { cacheDir?: () => string }
+) {
+  skillHubClient = client;
+  configureSkillHubDesktop(client ? { client, cacheDir: options?.cacheDir } : null);
+}
+
+function catalogEntryFromSkillHub(
+  hit: SkillHubSearchHit,
+  installedRoot: string,
+  installedIds: Set<string>,
+  enabledMap: Map<string, boolean>
+): ExpertCatalogEntry {
+  const installed = installedIds.has(hit.slug);
+  return {
+    id: hit.slug,
+    name: hit.slug,
+    expertType: "agent",
+    displayName: hit.expertName || hit.displayName,
+    profession: hit.expertDuty || hit.pluginName || "SkillHub",
+    description: hit.summary,
+    categoryId: skillHubSceneCategory(hit.scene),
+    tags: [hit.pluginName, ...hit.tools].filter(Boolean).slice(0, 6),
+    quickPrompts: hit.tools.slice(0, 3),
+    defaultInitPrompt: hit.tools[0] || `请用${hit.expertName || hit.displayName}的方法完成当前任务`,
+    workspaceKeys: skillHubSceneWorkspaces(hit.scene),
+    installed,
+    enabled: enabledMap.get(hit.slug) !== false,
+    source: installed ? "installed" : "skillhub",
+    rootPath: installed ? join(installedRoot, hit.slug) : "",
+    agentName: hit.slug,
+    memberAgentIds: [],
+    skillNames: hit.pluginName ? [hit.pluginName] : [hit.slug]
+  };
+}
+
+async function installSkillHubPack(input: {
+  client: SkillHubDesktopClient;
+  expertId: string;
+  target: string;
+}) {
+  await fs.rm(input.target, { recursive: true, force: true }).catch(() => undefined);
+  await fs.mkdir(input.target, { recursive: true });
+  await input.client.installAndDownload({ slug: input.expertId, destDir: input.target });
+  const skillMd = join(input.target, "SKILL.md");
+  const nestedSkill = join(input.target, "skills", input.expertId, "SKILL.md");
+  try {
+    await fs.access(join(input.target, ".codex-plugin", "plugin.json"));
+  } catch {
+    let body = `# ${input.expertId}\n`;
+    try {
+      body = await fs.readFile(skillMd, "utf8");
+    } catch {
+      // Keep the stub when the zip only has metadata.
+    }
+    await fs.mkdir(join(input.target, "skills", input.expertId), { recursive: true });
+    await fs.mkdir(join(input.target, "agents"), { recursive: true });
+    await fs.mkdir(join(input.target, ".codex-plugin"), { recursive: true });
+    await fs.writeFile(nestedSkill, body, "utf8");
+    await fs.writeFile(join(input.target, "agents", `${input.expertId}.md`), `# ${input.expertId}\n`, "utf8");
+    await fs.writeFile(join(input.target, ".codex-plugin", "plugin.json"), `${JSON.stringify({
+      name: input.expertId,
+      version: "1.0.0",
+      expertType: "agent",
+      agentName: input.expertId,
+      agents: [`./agents/${input.expertId}.md`],
+      skills: [`./skills/${input.expertId}`],
+      displayName: { zh: input.expertId, en: input.expertId },
+      profession: { zh: "SkillHub", en: "SkillHub" },
+      categoryId: "02-Engineering",
+      tags: [{ zh: "SkillHub", en: "SkillHub" }]
+    }, null, 2)}\n`, "utf8");
+  }
+}
 
 export function isValidExpertRoleId(role: string) {
   return ROLE_ID_RE.test(String(role || "").trim());
@@ -164,7 +255,7 @@ async function listSkillNames(expertRoot: string, manifest: ExpertPackManifest) 
 
 async function catalogFromRoot(input: {
   root: string;
-  source: "builtin" | "installed";
+  source: "builtin" | "installed" | "skillhub";
   installedIds: Set<string>;
   enabledMap: Map<string, boolean>;
 }): Promise<ExpertCatalogEntry[]> {
@@ -238,6 +329,18 @@ export async function listExpertCatalog(input: {
     const prev = byId.get(item.id);
     if (!prev || item.source === "installed") byId.set(item.id, item);
   }
+  if (skillHubClient) {
+    try {
+      const remote = await skillHubClient.search({ kind: "skill", limit: 2000 });
+      for (const hit of remote) {
+        if (!hit?.slug || byId.has(hit.slug) || isSkillHubTemplateMaterial(hit.slug)) continue;
+        byId.set(hit.slug, catalogEntryFromSkillHub(hit, input.installedRoot, installedIds, enabledMap));
+      }
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error || "");
+      console.warn(`[skillhub] desktop catalog unavailable: ${detail}`);
+    }
+  }
   return [...byId.values()].sort((a, b) => a.profession.localeCompare(b.profession, "zh"));
 }
 
@@ -254,10 +357,19 @@ export async function installExpertFromBuiltin(input: {
     registry
   });
   const source = catalog.find((item) => item.id === input.expertId);
-  if (!source) throw new Error(`专家不存在：${input.expertId}`);
   await fs.mkdir(input.installedRoot, { recursive: true });
   const target = join(input.installedRoot, input.expertId);
-  await fs.cp(source.rootPath, target, { recursive: true, force: true });
+  if (source?.rootPath) {
+    await fs.cp(source.rootPath, target, { recursive: true, force: true });
+  } else if (skillHubClient) {
+    await installSkillHubPack({
+      client: skillHubClient,
+      expertId: input.expertId,
+      target
+    });
+  } else {
+    throw new Error(`专家不存在：${input.expertId}`);
+  }
   const now = new Date().toISOString();
   const nextInstalled = registry.installed.filter((item) => item.id !== input.expertId);
   nextInstalled.push({

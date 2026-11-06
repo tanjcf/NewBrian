@@ -9,6 +9,68 @@ import { ModelChatContextService } from "./model-chat-context-service.ts";
 // @ts-expect-error Node's native TypeScript test runner requires the source extension.
 import { buildUpstreamModelMessages } from "./model-gateway-protocol.ts";
 
+test("persists the incoming user turn before compaction can fail", async () => {
+  const root = await mkdtemp(join(tmpdir(), "newbrain-persist-user-early-"));
+  const rolloutPath = join(root, "rollout.jsonl");
+  const writes: ThreadStateFile[] = [];
+  const service = new ModelChatContextService({
+    makeId: (prefix: string) => `${prefix}-fixed`,
+    nowIso: () => "2026-07-19T00:00:00.000Z",
+    getEventLogPath: () => rolloutPath,
+    writeThreadState: async (_workspace: unknown, _thread: unknown, state: ThreadStateFile) => {
+      writes.push(structuredClone(state));
+    },
+    callModel: async () => {
+      throw Object.assign(new Error("模型网关请求失败（HTTP 429）；rate limited"), { status: 429 });
+    }
+  });
+  const state: ThreadStateFile = {
+    version: 2,
+    messages: [],
+    memories: [],
+    runs: [],
+    timeline: [],
+    events: [],
+    context: { version: 1, summary: "", compactedMessageIds: [], estimatedTokens: 0, modelContextWindow: 100 }
+  };
+  const messages = Array.from({ length: 14 }, (_, index) => ({
+    id: `message-${index}`,
+    role: index % 2 ? "assistant" as const : "user" as const,
+    content: `message ${index} `.repeat(40),
+    createdAt: "2026-07-19T00:00:00.000Z"
+  }));
+  try {
+    await assert.rejects(() => service.prepare({
+      workspace: { id: "workspace", name: "Workspace", path: root, threads: [] },
+      thread: { id: "thread", title: "Thread", summary: "", updatedAt: "2026-07-19T00:00:00.000Z" },
+      state,
+      messages,
+      persistedAt: "2026-07-19T00:00:00.000Z",
+      turnId: "turn-early",
+      loadedSkills: [],
+      disclosedSkills: [],
+      recalledMemories: [],
+      modelInput: {
+        requestId: "request-1", provider: "provider", baseUrl: "https://example.invalid", apiKey: "key",
+        wireApi: "responses", model: "model", reviewModel: "model", reasoningEffort: "low",
+        disableResponseStorage: true, systemPrompt: "system", messages
+      },
+      abortSignal: new AbortController().signal,
+      setRuntimeState: () => undefined
+    }));
+    assert.ok(writes.length >= 1, "user turn must be written before compaction fails");
+    const early = writes[0];
+    assert.ok(early.messages.some((message) => message.role === "user"));
+    assert.equal(early.messages.at(-1)?.role, "user");
+    assert.match(early.messages.at(-1)?.content ?? "", /message 13/);
+    assert.ok(early.events?.some((event) =>
+      event.type === "message" && event.turnId === "turn-early" && event.payload.role === "user"
+    ));
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("runs Codex-style model compaction and persists replacement history before the main turn", async () => {
   const root = await mkdtemp(join(tmpdir(), "newbrain-context-compaction-"));
   const rolloutPath = join(root, "rollout.jsonl");

@@ -71,6 +71,8 @@ export class ModelChatFailureService {
     model?: string;
     reasoningSummary: string;
     partialContent?: string;
+    /** Ensure the inbound user bubble survives failure paths that never reached prepareContext. */
+    userMessage?: { id: string; content: string; createdAt?: string };
     error: unknown;
   }) {
     const rawFailureMessage = input.error instanceof Error ? input.error.message : String(input.error);
@@ -103,6 +105,21 @@ export class ModelChatFailureService {
     // have empty streamed body; skipping write left activate/reconcile with only the
     // user bubble and a blank white transcript.
     const state = await this.dependencies.readThreadState(input.workspace, input.thread);
+    if (input.userMessage?.id && String(input.userMessage.content || "").length) {
+      const userId = String(input.userMessage.id);
+      const hasUser = state.messages.some((message) =>
+        message.id === userId
+        || (message.role === "user" && message.content === input.userMessage?.content)
+      );
+      if (!hasUser) {
+        state.messages.push({
+          id: userId,
+          role: "user",
+          content: input.userMessage.content,
+          createdAt: input.userMessage.createdAt || this.dependencies.nowIso()
+        });
+      }
+    }
     const existing = state.messages.find((message) => message.id === input.requestId)
       ?? [...state.messages].reverse().find((message) =>
         message.role === "assistant" && !message.excludeFromModelContext);
@@ -150,7 +167,11 @@ export class ModelChatFailureService {
       workspaceId: input.workspace.id,
       threadId: input.thread.id,
       status: "failed",
-      statusLabel: subscriptionInactive ? "订阅失效" : "执行失败",
+      statusLabel: subscriptionInactive
+        ? "订阅失效"
+        : failureCode === "gateway_timeout"
+          ? "生成超时"
+          : "执行失败",
       lastEventSummary: failureMessage.slice(0, 120) || "模型请求失败"
     });
     void this.dependencies.reportFailure?.({

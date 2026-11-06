@@ -60,6 +60,13 @@ async function installUpstreamPacks(dir, sourceHint) {
       await fs.access(path.join(from, "SKILL.md"));
       await fs.cp(from, path.join(dir, name), { recursive: true, force: true, filter: includeUpstreamPath });
     }
+    const skillhubFrom = path.join(sourceRoot, "skillhub-ppt-templates");
+    try {
+      await fs.access(path.join(skillhubFrom, "catalog.json"));
+      await fs.cp(skillhubFrom, path.join(dir, "skillhub"), { recursive: true, force: true, filter: includeUpstreamPath });
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+    }
     await fs.writeFile(stampPath, `${PPT_WRITING_TEAM_SKILL_REVISION}\n`, "utf8");
   }
   const packSources = {};

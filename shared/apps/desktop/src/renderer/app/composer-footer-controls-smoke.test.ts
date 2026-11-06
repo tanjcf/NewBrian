@@ -22,12 +22,14 @@ test(`${CASE_ID} modern composer controls keep required hooks`, () => {
   assert.match(modern, /data-testid="composer-add-button"/);
   assert.match(modern, /composer-reasoning-button/);
 
-  // Project / mode / branch pickers live on the new-chat project row above the composer.
-  assert.match(source, /new-chat-project-row/);
-  assert.match(source, /openNewChatProjectMenu\("workspace"\)/);
-  assert.match(source, /openNewChatProjectMenu\("local"\)/);
-  assert.match(source, /openNewChatProjectMenu\("branch"\)/);
-  assert.match(source, /new-chat-project-menu branch-menu/);
+  // Project / mode / branch pickers stay inside the same modern control strip.
+  assert.match(modern, /new-chat-project-inline/);
+  assert.match(modern, /data-testid="composer-choose-project-button"/);
+  assert.match(modern, /openNewChatProjectMenu\("workspace"\)/);
+  assert.match(modern, /openNewChatProjectMenu\("local"\)/);
+  assert.match(modern, /openNewChatProjectMenu\("branch"\)/);
+  assert.match(modern, /new-chat-project-menu branch-menu/);
+  assert.doesNotMatch(source, /className=\{`new-chat-project-row/);
 });
 
 test(`${CASE_ID} CSS hides legacy composer-tools siblings so the footer is not double-layered`, () => {
@@ -37,4 +39,20 @@ test(`${CASE_ID} CSS hides legacy composer-tools siblings so the footer is not d
     /\.composer-tools\s*>\s*button:not\(\.send-btn\),\s*\n\.composer-tools\s*>\s*\.composer-picker-wrap,\s*\n\.composer-tools\s*>\s*\.spacer,\s*\n\.composer-tools\s*>\s*span:not\(\.spacer\)\s*\{\s*\n\s*display:\s*none;/s
   );
   assert.match(styles, /\.composer-modern-controls\s*\{[^}]*display:\s*flex/s);
+});
+
+test(`${CASE_ID} model menu opens synchronously and refreshes catalog in the background`, () => {
+  const source = readFileSync(new URL("./WorkspaceModules.tsx", import.meta.url), "utf8");
+  const start = source.indexOf("const openModelMenu = ");
+  assert.ok(start >= 0, "openModelMenu must exist");
+  const end = source.indexOf("const contextMeter =", start);
+  const body = source.slice(start, end > start ? end : start + 2_000);
+  assert.match(body, /setComposerMenu\("reasoning"\)/);
+  assert.match(body, /setReasoningSubmenu\("model"\)/);
+  assert.match(body, /MODEL_CATALOG_REFRESH_TTL_MS\s*=\s*60_000/);
+  assert.match(body, /modelCatalogRefreshAtRef/);
+  assert.match(body, /getModelConfig/);
+  assert.doesNotMatch(body, /await\s+api(?:\?\.|\.)getModelConfig/);
+  assert.match(body, /const refresh = api\?\.getModelConfig/);
+  assert.match(body, /startTransition/);
 });

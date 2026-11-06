@@ -1,0 +1,244 @@
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent !important;
+  user-select: none;
+  font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+#stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+}
+
+.hidden { display: none; }
+
+#bubble,
+#nameplate {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 180px;
+  padding: 6px 10px;
+  background: #fffaf3;
+  border: 0;
+  border-radius: 14px;
+  color: #6b5346;
+  font-size: 12px;
+  line-height: 1.45;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 6px 14px rgba(180, 120, 90, 0.18);
+}
+
+#bubble { top: 4px; }
+#nameplate { top: 32px; font-size: 11px; }
+
+#actor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100%;
+  cursor: grab;
+  background: transparent;
+  overflow: visible;
+}
+
+#actor.flip { transform: scaleX(-1); }
+#actor.form-kit { transform: scale(0.62); transform-origin: 50% 100%; }
+#actor.form-kit.flip { transform: scale(-0.62, 0.62); transform-origin: 50% 100%; }
+#actor.form-cub { transform: scale(0.78); transform-origin: 50% 100%; }
+#actor.form-cub.flip { transform: scale(-0.78, 0.78); transform-origin: 50% 100%; }
+#actor.form-youth { transform: scale(0.9); transform-origin: 50% 100%; }
+#actor.form-youth.flip { transform: scale(-0.9, 0.9); transform-origin: 50% 100%; }
+#actor.dragging,
+#actor.held { cursor: grabbing; }
+#actor.on-tail { cursor: pointer; }
+#actor.held #sprite,
+#actor.dragging #sprite,
+#actor.fall #sprite,
+#actor.scared #sprite,
+#actor.chute #sprite,
+#actor.chutePack #sprite {
+  animation: none;
+  transform-origin: 50% 32%;
+}
+
+#sprite {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+  object-position: bottom center;
+  pointer-events: none;
+  filter: drop-shadow(0 7px 6px rgba(42, 34, 24, 0.24));
+  background: transparent;
+}
+
+#actor.idle #sprite,
+#actor.walk #sprite,
+#actor.play #sprite,
+#actor.sleep #sprite,
+#actor.lick #sprite,
+#actor.talk #sprite,
+#actor.angry #sprite,
+#actor.scratch #sprite,
+#actor.happy #sprite,
+#actor.love #sprite,
+#actor.sad #sprite,
+#actor.pout #sprite,
+#actor.shy #sprite,
+#actor.surprise #sprite,
+#actor.sit #sprite,
+#actor.roll #sprite,
+#actor.peek #sprite,
+#actor.paw #sprite,
+#actor.wave #sprite,
+#actor.wag #sprite,
+#actor.scared #sprite,
+#actor.chute #sprite,
+#actor.chutePack #sprite,
+#actor.climb #sprite,
+#actor.sun #sprite { animation: none; }
+#actor.peek.edge-left #sprite,
+#actor.paw.edge-left #sprite {
+  width: 61%;
+  height: 61%;
+  left: auto;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+}
+#actor.peek.edge-right #sprite,
+#actor.paw.edge-right #sprite {
+  width: 61%;
+  height: 61%;
+  left: 0;
+  right: auto;
+  top: 50%;
+  transform: translateY(-50%) scaleX(-1);
+  transform-origin: center center;
+}
+#actor.peek.edge-bottom #sprite,
+#actor.paw.edge-bottom #sprite {
+  transform: none;
+}
+#actor.hungry #sprite { filter: drop-shadow(0 7px 6px rgba(42, 34, 24, 0.24)) saturate(0.85) brightness(0.96); }
+#actor.dirty #sprite { filter: drop-shadow(0 7px 6px rgba(42, 34, 24, 0.24)) sepia(0.18) brightness(0.96); }
+#actor.dirty-heavy #sprite { filter: drop-shadow(0 7px 6px rgba(42, 34, 24, 0.24)) sepia(0.34) brightness(0.9); }
+#actor.sleepy #sprite { filter: drop-shadow(0 7px 6px rgba(42, 34, 24, 0.22)) brightness(0.97); }
+#actor.loved #sprite { filter: drop-shadow(0 8px 8px rgba(224, 140, 150, 0.28)); }
+#actor.sick #sprite { filter: drop-shadow(0 7px 6px rgba(42, 34, 24, 0.24)) saturate(0.7) brightness(1.06); }
+#actor.mood-low #sprite { filter: drop-shadow(0 7px 6px rgba(42, 34, 24, 0.24)) saturate(0.8); }
+#actor.mood-high #sprite { filter: drop-shadow(0 8px 8px rgba(224, 140, 150, 0.22)); }
+.need-fx {
+  position: absolute;
+  pointer-events: none;
+  object-fit: contain;
+  z-index: 3;
+}
+#fx-dirt {
+  left: 18%;
+  top: 28%;
+  width: 52%;
+  height: 36%;
+  opacity: 0.82;
+  animation: dustDrift 2.4s linear infinite;
+}
+#actor.dirty-heavy #fx-dirt { opacity: 1; }
+#fx-cloud {
+  left: 58%;
+  top: 6%;
+  width: 34%;
+  height: 22%;
+  animation: floatZ 2.2s ease-out infinite;
+}
+#fx-spirit {
+  left: 28%;
+  top: 18%;
+  width: 44%;
+  height: 22%;
+  opacity: 0.88;
+}
+#fx-sick {
+  left: 8%;
+  top: 8%;
+  width: 28%;
+  height: 24%;
+}
+@keyframes dustDrift {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(-10px); }
+}
+
+#zzz {
+  position: absolute;
+  left: 58%;
+  top: 10%;
+  width: 72px;
+  height: 86px;
+  pointer-events: none;
+  z-index: 3;
+}
+#zzz .z-puff {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 28px;
+  height: 28px;
+  opacity: 0;
+  object-fit: contain;
+  animation: floatZ 1.8s ease-out infinite;
+}
+#zzz .z-puff:nth-child(2) { left: 14px; animation-delay: 0.45s; width: 32px; height: 32px; }
+#zzz .z-puff:nth-child(3) { left: 28px; animation-delay: 0.9s; width: 36px; height: 36px; }
+@keyframes floatZ {
+  0% { transform: translate(0, 8px) scale(0.6); opacity: 0; }
+  18% { opacity: 0.9; }
+  100% { transform: translate(14px, -52px) scale(1.1); opacity: 0; }
+}
+
+#fx {
+  position: absolute;
+  left: 50%;
+  top: 28px;
+  transform: translateX(-50%);
+  font-size: 22px;
+  pointer-events: none;
+  z-index: 2;
+}
+
+#hearts {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 8px;
+  height: 90px;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.heart {
+  position: absolute;
+  bottom: 0;
+  font-size: 18px;
+  line-height: 1;
+  animation: floatHeart 1.15s ease-out forwards;
+}
+.heart.boy { color: #2a221c; }
+.heart.girl { color: #f48fb1; }
+
+@keyframes floatHeart {
+  0% { transform: translate(-50%, 12px) scale(0.7); opacity: 0; }
+  18% { opacity: 1; }
+  100% { transform: translate(calc(-50% + 10px), -64px) scale(1); opacity: 0; }
+}

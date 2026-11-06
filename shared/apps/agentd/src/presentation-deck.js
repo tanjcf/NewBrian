@@ -84,7 +84,7 @@ function paletteFromBrief(brief) {
   return { accent, ink: "0F172A", surface: "F8FAFC", name: "", mood: "content" };
 }
 
-const PPT_TEAM_THEMES = {
+export const PPT_TEAM_THEMES = {
   magazine: {
     name: "电子杂志",
     mood: "暖纸、衬线标题、一种锚点色",
@@ -663,7 +663,7 @@ function renderImageSlide(deck, slideModel, theme, page, total, resolvedImagePat
       x: 0.85, y: 1.2, w: 11.6, h: 4.8,
       fill: { color: theme.surfaceAlt }, line: { color: theme.line }, rectRadius: 0.12
     });
-    slide.addText(slideModel.imagePlaceholder || "配图占位\n可先调用 image_generate 生成图片，再传入 imagePath", {
+    slide.addText(slideModel.imagePlaceholder || "配图占位", {
       x: 1.2, y: 2.8, w: 10.8, h: 1.2,
       fontFace: FONT, fontSize: 16, color: theme.muted, align: "center", margin: 0
     });
@@ -784,18 +784,24 @@ function escapeHtml(value) {
     .replace(/"/g, "&quot;");
 }
 
-function htmlSlideInner(slideModel, theme) {
+function elementAttrs(pageIndex, role, extra = "") {
+  const id = extra ? `slide-${pageIndex}-${role}-${extra}` : `slide-${pageIndex}-${role}`;
+  return `data-element-id="${id}" data-element-role="${role}"`;
+}
+
+export function htmlSlideInner(slideModel, theme, pageIndex = 0) {
   const title = escapeHtml(slideModel.title);
   const body = escapeHtml(slideModel.body);
   const subtitle = escapeHtml(slideModel.subtitle || "");
+  const page = Number.isInteger(pageIndex) ? pageIndex : 0;
   if (slideModel.layout === "title") {
-    return `<div class="slide title-slide"><div class="accent-rail"></div><div class="copy"><h1>${title}</h1>${subtitle || body ? `<p class="lede">${subtitle || body}</p>` : ""}<span class="brand">${escapeHtml(theme?.name || "NewBrain")}</span></div></div>`;
+    return `<div class="slide title-slide" ${elementAttrs(page, "slide")}><div class="accent-rail"></div><div class="copy"><h1 ${elementAttrs(page, "title")}>${title}</h1>${subtitle || body ? `<p class="lede" ${elementAttrs(page, "lede")}>${subtitle || body}</p>` : ""}<span class="brand" ${elementAttrs(page, "brand")}>${escapeHtml(theme?.name || "NewBrain")}</span></div></div>`;
   }
   if (slideModel.layout === "closing") {
-    return `<div class="slide closing-slide"><h1>${title}</h1>${body ? `<p>${body}</p>` : ""}${slideModel.bullets.length ? `<p>${slideModel.bullets.map(escapeHtml).join(" · ")}</p>` : ""}<div class="closing-bar"></div></div>`;
+    return `<div class="slide closing-slide" ${elementAttrs(page, "slide")}><h1 ${elementAttrs(page, "title")}>${title}</h1>${body ? `<p ${elementAttrs(page, "body")}>${body}</p>` : ""}${slideModel.bullets.length ? `<p ${elementAttrs(page, "bullets")}>${slideModel.bullets.map(escapeHtml).join(" · ")}</p>` : ""}<div class="closing-bar"></div></div>`;
   }
   if (slideModel.layout === "section") {
-    return `<div class="slide section-slide"><div class="rule"></div><h1>${title}</h1>${body ? `<p>${body}</p>` : ""}</div>`;
+    return `<div class="slide section-slide" ${elementAttrs(page, "slide")}><div class="rule"></div><h1 ${elementAttrs(page, "title")}>${title}</h1>${body ? `<p ${elementAttrs(page, "body")}>${body}</p>` : ""}</div>`;
   }
   if (slideModel.layout === "columns") {
     let columns = slideModel.columns;
@@ -806,7 +812,7 @@ function htmlSlideInner(slideModel, theme) {
         { title: "要点 B", bullets: slideModel.bullets.slice(mid) }
       ];
     }
-    return `<div class="slide columns-slide"><h1>${title}</h1><div class="columns">${columns.slice(0, 2).map((column) => `<article><h2>${escapeHtml(column.title || "")}</h2><ul>${(column.bullets || []).map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></article>`).join("")}</div></div>`;
+    return `<div class="slide columns-slide" ${elementAttrs(page, "slide")}><h1 ${elementAttrs(page, "title")}>${title}</h1><div class="columns">${columns.slice(0, 2).map((column, columnIndex) => `<article ${elementAttrs(page, "column", String(columnIndex + 1))}><h2>${escapeHtml(column.title || "")}</h2><ul>${(column.bullets || []).map((item, itemIndex) => `<li ${elementAttrs(page, "bullet", `${columnIndex + 1}-${itemIndex + 1}`)}>${escapeHtml(item)}</li>`).join("")}</ul></article>`).join("")}</div></div>`;
   }
   if (slideModel.layout === "cards") {
     let cards = slideModel.cards;
@@ -816,31 +822,34 @@ function htmlSlideInner(slideModel, theme) {
         return { title: heading.trim() || `要点 ${index + 1}`, body: rest.join("：").trim() || item };
       });
     }
-    return `<div class="slide cards-slide"><h1>${title}</h1><div class="cards">${cards.slice(0, 3).map((card, index) => `<article><em>${index + 1}</em><h2>${escapeHtml(card.title)}</h2><p>${escapeHtml(card.body)}</p></article>`).join("")}</div></div>`;
+    return `<div class="slide cards-slide" ${elementAttrs(page, "slide")}><h1 ${elementAttrs(page, "title")}>${title}</h1><div class="cards">${cards.slice(0, 3).map((card, index) => `<article ${elementAttrs(page, "card", String(index + 1))}><em>${index + 1}</em><h2>${escapeHtml(card.title)}</h2><p>${escapeHtml(card.body)}</p></article>`).join("")}</div></div>`;
   }
   if (slideModel.layout === "stat") {
     const stat = escapeHtml(slideModel.bullets[0] || slideModel.body || "—");
-    return `<div class="slide stat-slide"><p class="label">${title}</p><p class="stat">${stat}</p>${body && body !== stat ? `<p class="note">${body}</p>` : ""}</div>`;
+    return `<div class="slide stat-slide" ${elementAttrs(page, "slide")}><p class="label" ${elementAttrs(page, "title")}>${title}</p><p class="stat" ${elementAttrs(page, "stat")}>${stat}</p>${body && body !== stat ? `<p class="note" ${elementAttrs(page, "body")}>${body}</p>` : ""}</div>`;
   }
   if (slideModel.layout === "chart" && slideModel.chart?.series?.length) {
     const max = Math.max(...slideModel.chart.series.flatMap((entry) => entry.values), 1);
     const bars = slideModel.chart.categories.map((label, index) => {
       const value = slideModel.chart.series[0]?.values[index] ?? 0;
       const height = Math.max(8, Math.round((value / max) * 100));
-      return `<div class="bar-item"><span>${escapeHtml(label)}</span><div class="bar-track"><div class="bar-fill" style="height:${height}%"></div></div><em>${escapeHtml(String(value))}</em></div>`;
+      return `<div class="bar-item" ${elementAttrs(page, "chart-bar", String(index + 1))}><span>${escapeHtml(label)}</span><div class="bar-track"><div class="bar-fill" style="height:${height}%"></div></div><em>${escapeHtml(String(value))}</em></div>`;
     }).join("");
-    return `<div class="slide chart-slide"><h1>${title}</h1>${body ? `<p class="lede">${body}</p>` : ""}<div class="bar-chart">${bars}</div></div>`;
+    return `<div class="slide chart-slide" ${elementAttrs(page, "slide")}><h1 ${elementAttrs(page, "title")}>${title}</h1>${body ? `<p class="lede" ${elementAttrs(page, "lede")}>${body}</p>` : ""}<div class="bar-chart" ${elementAttrs(page, "chart")}>${bars}</div></div>`;
   }
   if (slideModel.layout === "timeline" && slideModel.phases?.length) {
-    return `<div class="slide timeline-slide"><h1>${title}</h1><div class="timeline">${slideModel.phases.map((phase) => `<article><span>${escapeHtml(phase.label)}</span><h2>${escapeHtml(phase.title)}</h2><p>${escapeHtml(phase.body)}</p></article>`).join("")}</div></div>`;
+    return `<div class="slide timeline-slide" ${elementAttrs(page, "slide")}><h1 ${elementAttrs(page, "title")}>${title}</h1><div class="timeline" ${elementAttrs(page, "timeline")}>${slideModel.phases.map((phase, index) => `<article ${elementAttrs(page, "phase", String(index + 1))}><span>${escapeHtml(phase.label)}</span><h2>${escapeHtml(phase.title)}</h2><p>${escapeHtml(phase.body)}</p></article>`).join("")}</div></div>`;
   }
   if (slideModel.layout === "image") {
     const src = escapeHtml(slideModel.imagePath ? `./${path.basename(slideModel.imagePath)}` : "");
     const caption = escapeHtml(slideModel.caption || slideModel.body || "");
     const placeholder = escapeHtml(slideModel.imagePlaceholder || "配图占位");
-    return `<div class="slide image-slide"><h1>${title}</h1>${src ? `<img src="${src}" alt="${title}" />` : `<div class="image-placeholder">${placeholder}</div>`}${caption ? `<p class="caption">${caption}</p>` : ""}</div>`;
+    const slot = src
+      ? `<img ${elementAttrs(page, "image-slot")} src="${src}" alt="${title}" />`
+      : `<div class="image-placeholder" ${elementAttrs(page, "image-slot")}>${placeholder}</div>`;
+    return `<div class="slide image-slide" ${elementAttrs(page, "slide")}><h1 ${elementAttrs(page, "title")}>${title}</h1>${slot}${caption ? `<p class="caption" ${elementAttrs(page, "caption")}>${caption}</p>` : ""}</div>`;
   }
-  return `<div class="slide bullets-slide"><div class="title-row"><i></i><h1>${title}</h1></div>${body ? `<p class="lede">${body}</p>` : ""}<ul>${slideModel.bullets.map((item) => `<li>${escapeHtml(item)}</li>`).join("")}</ul></div>`;
+  return `<div class="slide bullets-slide" ${elementAttrs(page, "slide")}><div class="title-row"><i></i><h1 ${elementAttrs(page, "title")}>${title}</h1></div>${body ? `<p class="lede" ${elementAttrs(page, "lede")}>${body}</p>` : ""}<ul>${slideModel.bullets.map((item, index) => `<li ${elementAttrs(page, "bullet", String(index + 1))}>${escapeHtml(item)}</li>`).join("")}</ul></div>`;
 }
 
 /**
@@ -873,7 +882,7 @@ export async function writeHtmlDeck(input, target, sectionsFn) {
   const { deckTitle, slides } = planPresentationDeck(input, sectionsFn);
   const theme = resolveDeckTheme(input);
   const pages = slides.map((slideModel, index) => (
-    `<section class="page${index === 0 ? " active" : ""}" data-index="${index}" aria-label="第 ${index + 1} 页">${htmlSlideInner(slideModel, theme)}<div class="pager">${index + 1} / ${slides.length}</div></section>`
+    `<section class="page${index === 0 ? " active" : ""}" data-index="${index}" data-slide-index="${index + 1}" aria-label="第 ${index + 1} 页">${htmlSlideInner(slideModel, theme, index)}<div class="pager">${index + 1} / ${slides.length}</div></section>`
   )).join("\n");
 
   const html = `<!doctype html>

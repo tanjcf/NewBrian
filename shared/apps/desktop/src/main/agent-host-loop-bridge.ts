@@ -133,6 +133,7 @@ function loopOptions(runtime: LocalRuntime, options: Record<string, unknown>) {
     permissionMode: options.permissionMode === "full" ? "full" : "agent",
     maxSteps: options.maxSteps,
     allowedToolNames: options.allowedToolNames,
+    ...(options.sceneKey ? { sceneKey: String(options.sceneKey) } : {}),
     toolDescriptors: runtime.getToolDescriptors().map(toHostedToolDescriptor)
   };
 }
